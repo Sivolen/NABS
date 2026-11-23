@@ -105,14 +105,17 @@ def get_server_params() -> dict:
     disk_usage = psutil.disk_usage("/")
 
     return {
-        "cpu_percent": psutil.cpu_percent(),
+        "cpu_percent": psutil.cpu_percent(interval=0.1),
         "cpu_freq": psutil.cpu_freq(),
         "cpu_count": psutil.cpu_count(),
         "memory_total": int(memory.total / 1024 / 1024),
         "memory_used": int(memory.used / 1024 / 1024),
+        "memory_available": int(memory.available / 1024 / 1024),
+        "memory_percent": memory.percent,
         "memory_free": int(memory.free / 1024 / 1024),
         "disk_total": int(disk_usage.total / 1024 / 1024 / 1024),
         "disk_used": int(disk_usage.used / 1024 / 1024 / 1024),
+        "disk_percent": disk_usage.percent,
         "disk_free": int(disk_usage.free / 1024 / 1024 / 1024),
     }
 

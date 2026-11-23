@@ -6,7 +6,7 @@
 <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
         <h1 class="h3 mb-1"><i class="bi bi-speedometer2 dashboard-accent me-2" aria-hidden="true"></i>Backup dashboard</h1>
-        <p class="text-muted small mb-0">{{ summary.total }} devices · {{ summary.enabled }} enabled</p>
+        <p class="text-muted small mb-0">{{ summary.total }} {{ 'device' if summary.total == 1 else 'devices' }} · {{ summary.enabled }} enabled</p>
     </div>
     <a class="btn btn-sm btn-outline-primary" href="{{ url_for('devices') }}">View devices</a>
 </header>
@@ -33,7 +33,7 @@
                 <h2 class="small text-muted mb-2">Failed last check</h2>
                 <div class="h3 mb-1 {{ 'text-danger' if summary.errors }}" id="dashboardErrors">{{ summary.errors }}</div>
                 {% if summary.errors %}
-                <a class="small" href="{{ url_for('dashboards', issues='errors') }}#backup-attention">Review errors</a>
+                <a class="dashboard-link small" href="{{ url_for('dashboards', issues='errors') }}#backup-attention">Review errors</a>
                 {% else %}
                 <div class="small text-muted">No recorded errors</div>
                 {% endif %}
@@ -46,7 +46,7 @@
                 <h2 class="small text-muted mb-2">No saved copy</h2>
                 <div class="h3 mb-1 {{ 'text-warning' if summary.missing }}" id="dashboardMissing">{{ summary.missing }}</div>
                 {% if summary.missing %}
-                <a class="small" href="{{ url_for('dashboards', issues='missing') }}#backup-attention">Review devices</a>
+                <a class="dashboard-link small" href="{{ url_for('dashboards', issues='missing') }}#backup-attention">Review devices</a>
                 {% else %}
                 <div class="small text-muted">0 enabled devices missing a copy</div>
                 {% endif %}
@@ -68,11 +68,11 @@
     <div class="col-12 col-xl-8">
         <section class="card h-100" id="backup-attention" aria-labelledby="backup-attention-label">
             <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <h2 class="h6 mb-0" id="backup-attention-label">Needs attention</h2>
-                <a class="small" href="/reports/">Connection reports</a>
+                <h2 class="h6 mb-0" id="backup-attention-label"><i class="bi bi-exclamation-circle dashboard-accent me-2" aria-hidden="true"></i>Needs attention</h2>
+                <a class="btn btn-sm btn-outline-primary" href="/reports/"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Reports</a>
             </div>
             <div class="card-body pb-2">
-                <nav class="nav nav-pills flex-wrap gap-1 small" aria-label="Backup issue filter">
+                <nav class="nav nav-pills dashboard-issue-filters flex-wrap gap-1 small" aria-label="Backup issue filter">
                     {% for key, label, count in [('all', 'All', summary.issues|length), ('errors', 'Errors', summary.errors), ('missing', 'No copy', summary.missing)] %}
                     <a class="nav-link py-1 px-2 {{ 'active' if issue_filter == key }}"
                        href="{{ url_for('dashboards', issues=key) }}#backup-attention"
@@ -90,7 +90,7 @@
                         {% for device in issues %}
                         <tr>
                             <th scope="row">
-                                <a href="{{ url_for('devices', q=device.ip or device.name) }}">{{ device.name }}</a>
+                                <a class="dashboard-link" href="{{ url_for('devices', q=device.ip or device.name) }}">{{ device.name }}</a>
                                 {% if device.ip and device.ip != device.name %}<small class="d-block fw-normal text-muted">{{ device.ip }}</small>{% endif %}
                             </th>
                             <td>
@@ -99,7 +99,7 @@
                             </td>
                             <td class="small">{{ device.checked_at or 'Not recorded' }}</td>
                             <td class="small">
-                                {% if device.has_backup %}<a href="{{ url_for('config', device_id=device.id) }}">{{ device.saved_at or 'Open history' }}</a>
+                                {% if device.has_backup %}<a class="dashboard-link" href="{{ url_for('config', device_id=device.id) }}">{{ device.saved_at or 'Open history' }}</a>
                                 {% else %}<span class="text-muted">—</span>{% endif %}
                             </td>
                         </tr>
@@ -117,7 +117,7 @@
                 {% endif %}
             </div>
             {% else %}
-            <p class="card-body pt-1 mb-0 text-muted small">
+            <p class="px-3 pb-3 pt-1 mb-0 text-muted small">
                 {% if not summary.enabled %}No enabled devices in your inventory.
                 {% elif issue_filter == 'errors' %}No enabled devices have a recorded backup error.
                 {% elif issue_filter == 'missing' %}Every enabled device has a saved copy.
@@ -132,7 +132,7 @@
             <div class="card-header d-flex flex-wrap align-items-center gap-2 justify-content-between">
                 <h2 class="h6 mb-0" id="dashboard-scheduler">Backup scheduler</h2>
                 {% if session.rights == 'sadmin' %}
-                <a class="small" href="/scheduler">Settings</a>
+                <a class="dashboard-link small" href="/scheduler">Settings</a>
                 {% endif %}
             </div>
             <div class="card-body">
@@ -154,14 +154,110 @@
                 {% endif %}
             </div>
         </section>
-        <section class="card" aria-labelledby="dashboard-validation">
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 {{ 'col-xl-8' if server_params }}">
+        <section class="card h-100 dashboard-panel" aria-labelledby="dashboard-snapshots">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h6 mb-0" id="dashboard-snapshots"><i class="bi bi-graph-up dashboard-accent me-2" aria-hidden="true"></i>Saved snapshots · {{ summary.year }}</h2>
+                <span class="small text-muted">{{ summary.snapshot_total }} retained this year</span>
+            </div>
+            <div class="card-body">
+                {% if summary.snapshot_total %}
+                <div class="dashboard-chart-toolbar d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <label class="visually-hidden" for="dashboard-snapshot-month">Snapshot month</label>
+                    <select class="form-select form-select-sm w-auto" id="dashboard-snapshot-month">
+                        {% for month in chart_months %}
+                        <option value="{{ loop.index0 }}" data-count="{{ month.count }}">{{ month.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <output class="small" for="dashboard-snapshot-month" aria-live="polite">
+                        <span id="dashboard-snapshot-count" class="fw-semibold"></span>
+                        <span id="dashboard-snapshot-change" class="text-muted ms-1"></span>
+                    </output>
+                </div>
+                <div class="dashboard-chart-frame">
+                    <canvas id="dashboard-snapshot-chart" aria-hidden="true"></canvas>
+                </div>
+                {% else %}
+                <p class="small text-muted mb-0">No snapshots from {{ summary.year }} are retained for your devices.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+    {% if server_params %}
+    <div class="col-12 col-xl-4">
+        <section class="card h-100 dashboard-panel" aria-labelledby="dashboard-resources">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h6 mb-0" id="dashboard-resources"><i class="bi bi-server dashboard-accent me-2" aria-hidden="true"></i>Server resources</h2>
+                <span class="small text-muted">At page load</span>
+            </div>
+            <div class="card-body dashboard-resource-list">
+                {% for key, label, icon, percent, detail in [
+                    ('cpu', 'CPU', 'cpu', server_params.cpu_percent, (server_params.cpu_count ~ ' logical cores') if server_params.cpu_count else ''),
+                    ('memory', 'Memory', 'memory', server_params.memory_percent, server_params.memory_available ~ ' MiB available of ' ~ server_params.memory_total ~ ' MiB'),
+                    ('disk', 'Root volume', 'device-hdd', server_params.disk_percent, server_params.disk_free ~ ' GiB free of ' ~ server_params.disk_total ~ ' GiB'),
+                ] %}
+                <div class="dashboard-resource" id="dashboard-resource-{{ key }}">
+                    <div class="d-flex justify-content-between align-items-baseline gap-2">
+                        <span class="fw-semibold small"><i class="bi bi-{{ icon }} dashboard-accent me-2" aria-hidden="true"></i>{{ label }}</span>
+                        <strong>{{ percent|round(1) }}%</strong>
+                    </div>
+                    <div class="progress dashboard-resource-track my-2" role="progressbar" aria-label="{{ label }} utilization" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent|round(1) }}">
+                        <div class="progress-bar {{ 'bg-danger' if percent >= 90 else 'bg-warning' if percent >= 75 else 'dashboard-accent-fill' }}" style="width: {{ percent }}%"></div>
+                    </div>
+                    {% if detail %}<div class="small text-muted">{{ detail }}</div>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+    {% endif %}
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-xl-8">
+<section class="card h-100 dashboard-panel" aria-labelledby="dashboard-inventory">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h2 class="h6 mb-0" id="dashboard-inventory"><i class="bi bi-hdd-stack dashboard-accent me-2" aria-hidden="true"></i>Device inventory</h2>
+        <a class="dashboard-link small" href="{{ url_for('devices') }}">Open inventory <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="row g-0">
+        {% for label, icon, rows in [('Top vendors', 'building', summary.vendors), ('Top models', 'cpu', summary.models)] %}
+        <div class="col-12 col-md-6 dashboard-inventory-column p-3">
+            <h3 class="small fw-semibold mb-2"><i class="bi bi-{{ icon }} dashboard-accent me-2" aria-hidden="true"></i>{{ label }}</h3>
+            {% if rows %}
+            <ul class="list-unstyled small mb-0 dashboard-inventory-list">
+                {% for name, count in rows %}
+                {% set share = (count * 100 / summary.total)|round(1) %}
+                <li>
+                    <div class="d-flex justify-content-between align-items-baseline gap-2">
+                        <span class="text-break">{{ name }}</span>
+                        <span class="dashboard-inventory-count text-nowrap"><strong>{{ count }}</strong> <span class="text-muted">· {{ share }}%</span></span>
+                    </div>
+                    <div class="dashboard-inventory-track" aria-hidden="true"><span style="width: {{ share }}%"></span></div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="small text-muted mb-0">No devices in your inventory.</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+    </div>
+    <div class="col-12 col-xl-4">
+        <section class="card h-100" aria-labelledby="dashboard-validation">
             <h2 class="h6 card-header mb-0" id="dashboard-validation">Configuration validation</h2>
             <div class="card-body py-2">
                 <dl class="small mb-0">
                     {% for status, label, color in [('passed', 'Passed', 'text-success'), ('failed', 'Failed rules', 'text-danger'), ('error', 'Errors', 'text-warning'), ('pending', 'Pending', 'text-muted')] %}
                     {% if summary.validation.get(status, 0) or status in ['passed', 'failed'] %}
                     <div class="d-flex justify-content-between gap-2 py-1">
-                        <dt class="fw-normal">{{ label }}</dt><dd class="mb-0 fw-semibold {{ color }}">{{ summary.validation.get(status, 0) }}</dd>
+                        <dt class="fw-normal">{{ label }}</dt><dd class="mb-0 fw-semibold {{ color if summary.validation.get(status, 0) else 'text-muted' }}">{{ summary.validation.get(status, 0) }}</dd>
                     </div>
                     {% endif %}
                     {% endfor %}
@@ -174,67 +270,6 @@
     </div>
 </div>
 
-<section class="card mb-4" aria-labelledby="dashboard-snapshots">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 mb-0" id="dashboard-snapshots"><i class="bi bi-graph-up dashboard-accent me-2" aria-hidden="true"></i>Saved snapshots · {{ summary.year }}</h2>
-        <span class="small text-muted">{{ summary.snapshot_total }} retained</span>
-    </div>
-    <div class="card-body">
-        {% if summary.snapshot_total %}
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <label class="small fw-semibold" for="dashboard-snapshot-month">Month</label>
-            <select class="form-select form-select-sm w-auto" id="dashboard-snapshot-month">
-                {% for month in summary.months %}
-                <option value="{{ loop.index0 }}" data-count="{{ month.count }}">{{ month.name }}</option>
-                {% endfor %}
-            </select>
-            <output id="dashboard-snapshot-count" class="small fw-semibold dashboard-accent" for="dashboard-snapshot-month" aria-live="polite"></output>
-        </div>
-        <div class="dashboard-chart-frame">
-            <canvas id="dashboard-snapshot-chart" aria-hidden="true"></canvas>
-        </div>
-        {% else %}
-        <p class="small text-muted mb-0">No snapshots from {{ summary.year }} are retained for your devices.</p>
-        {% endif %}
-    </div>
-</section>
-
-<section class="card mb-4" aria-labelledby="dashboard-inventory">
-    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <h2 class="h6 mb-0" id="dashboard-inventory"><i class="bi bi-hdd-stack dashboard-accent me-2" aria-hidden="true"></i>Device inventory</h2>
-        <a class="small" href="{{ url_for('devices') }}">Open inventory <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-    </div>
-    <div class="row g-0">
-        {% for label, icon, rows in [('Top vendors', 'building', summary.vendors), ('Top models', 'cpu', summary.models)] %}
-        <div class="col-12 col-md-6 dashboard-inventory-column p-3">
-            <h3 class="small fw-semibold mb-2"><i class="bi bi-{{ icon }} dashboard-accent me-2" aria-hidden="true"></i>{{ label }}</h3>
-            {% if rows %}
-            <ul class="list-unstyled small mb-0 dashboard-inventory-list">
-                {% for name, count in rows %}
-                <li class="d-flex justify-content-between align-items-center gap-2">
-                    <span class="text-break">{{ name }}</span>
-                    <span class="dashboard-inventory-count">{{ count }}<span class="visually-hidden"> devices</span></span>
-                </li>
-                {% endfor %}
-            </ul>
-            {% else %}
-            <p class="small text-muted mb-0">No devices in your inventory.</p>
-            {% endif %}
-        </div>
-        {% endfor %}
-    </div>
-</section>
-
-{% if server_params %}
-<section class="card mb-4" aria-labelledby="dashboard-resources">
-    <h2 class="h6 card-header mb-0" id="dashboard-resources"><i class="bi bi-server dashboard-accent me-2" aria-hidden="true"></i>Server resources</h2>
-    <dl class="row g-3 small p-3 mb-0">
-        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">CPU</dt><dd class="mb-0 fw-semibold">{{ server_params.cpu_percent }}%</dd></div>
-        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">Memory</dt><dd class="mb-0 fw-semibold">{{ server_params.memory_used }} / {{ server_params.memory_total }} MiB</dd></div>
-        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">Disk</dt><dd class="mb-0 fw-semibold">{{ server_params.disk_used }} / {{ server_params.disk_total }} GiB</dd></div>
-    </dl>
-</section>
-{% endif %}
 </div>
 
 {% if summary.snapshot_total %}
