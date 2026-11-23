@@ -2,9 +2,10 @@
 {% block title %}Dashboard{% endblock %}
 
 {% block body %}
+<div class="dashboard-page">
 <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
-        <h1 class="h3 mb-1">Backup dashboard</h1>
+        <h1 class="h3 mb-1"><i class="bi bi-speedometer2 dashboard-accent me-2" aria-hidden="true"></i>Backup dashboard</h1>
         <p class="text-muted small mb-0">{{ summary.total }} devices · {{ summary.enabled }} enabled</p>
     </div>
     <a class="btn btn-sm btn-outline-primary" href="{{ url_for('devices') }}">View devices</a>
@@ -13,14 +14,14 @@
 {% set coverage = (summary.covered * 100 / summary.enabled)|round|int if summary.enabled else 0 %}
 <div class="row g-3 mb-4">
     <div class="col-6 col-xl-3">
-        <div class="card h-100">
+        <div class="card h-100 dashboard-metric">
             <div class="card-body">
                 <h2 class="small text-muted mb-2">With a saved copy</h2>
-                <div class="h3 mb-1" id="dashboardCoverage">{{ coverage ~ '%' if summary.enabled else '—' }}</div>
+                <div class="h3 mb-1 dashboard-accent" id="dashboardCoverage">{{ coverage ~ '%' if summary.enabled else '—' }}</div>
                 <div class="small text-muted mb-2">{{ summary.covered }} of {{ summary.enabled }} enabled devices</div>
                 {% if summary.enabled %}
                 <div class="progress" style="height: 4px;" role="progressbar" aria-label="Enabled devices with a saved copy" aria-valuenow="{{ coverage }}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar bg-success" style="width: {{ coverage }}%"></div>
+                    <div class="progress-bar dashboard-accent-fill" style="width: {{ coverage }}%"></div>
                 </div>
                 {% endif %}
             </div>
@@ -175,62 +176,71 @@
 
 <section class="card mb-4" aria-labelledby="dashboard-snapshots">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h2 class="h6 mb-0" id="dashboard-snapshots">Saved snapshots · {{ summary.year }}</h2>
+        <h2 class="h6 mb-0" id="dashboard-snapshots"><i class="bi bi-graph-up dashboard-accent me-2" aria-hidden="true"></i>Saved snapshots · {{ summary.year }}</h2>
         <span class="small text-muted">{{ summary.snapshot_total }} retained</span>
     </div>
     <div class="card-body">
         {% if summary.snapshot_total %}
-        {% set peak = summary.months|map(attribute='count')|max %}
-        <ul class="dashboard-snapshot-chart list-unstyled mb-0">
-            {% for month in summary.months %}
-            <li aria-label="{{ month.name }}: {{ month.count }} snapshots">
-                <div class="dashboard-snapshot-track" aria-hidden="true">
-                    {% if month.count %}
-                    <span class="dashboard-snapshot-value">{{ month.count }}</span>
-                    <div class="dashboard-snapshot-bar" style="height: {{ (month.count / peak * 75)|round(1) }}%"></div>
-                    {% endif %}
-                </div>
-                <span class="small text-muted" aria-hidden="true">{{ month.name }}</span>
-            </li>
-            {% endfor %}
-        </ul>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <label class="small fw-semibold" for="dashboard-snapshot-month">Month</label>
+            <select class="form-select form-select-sm w-auto" id="dashboard-snapshot-month">
+                {% for month in summary.months %}
+                <option value="{{ loop.index0 }}" data-count="{{ month.count }}">{{ month.name }}</option>
+                {% endfor %}
+            </select>
+            <output id="dashboard-snapshot-count" class="small fw-semibold dashboard-accent" for="dashboard-snapshot-month" aria-live="polite"></output>
+        </div>
+        <div class="dashboard-chart-frame">
+            <canvas id="dashboard-snapshot-chart" aria-hidden="true"></canvas>
+        </div>
         {% else %}
         <p class="small text-muted mb-0">No snapshots from {{ summary.year }} are retained for your devices.</p>
         {% endif %}
     </div>
 </section>
 
-<details class="card mb-4">
-    <summary class="card-header fw-semibold">Device inventory{% if server_params %} and server resources{% endif %}</summary>
-    <div class="card-body">
-        <div class="row g-4">
-            {% for label, rows in [('Top vendors', summary.vendors), ('Top models', summary.models)] %}
-            <section class="col-12 col-md">
-                <h2 class="h6">{{ label }}</h2>
-                {% if rows %}
-                <ul class="list-unstyled small mb-0">
-                    {% for name, count in rows %}
-                    <li class="d-flex justify-content-between gap-2 py-1 border-bottom"><span class="text-break">{{ name }}</span><strong>{{ count }}</strong></li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p class="small text-muted mb-0">No devices in your inventory.</p>
-                {% endif %}
-            </section>
-            {% endfor %}
-            {% if server_params %}
-            <section class="col-12 col-md">
-                <h2 class="h6">Server resources</h2>
-                <dl class="small mb-0">
-                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom"><dt class="fw-normal">CPU</dt><dd class="mb-0">{{ server_params.cpu_percent }}%</dd></div>
-                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom"><dt class="fw-normal">Memory</dt><dd class="mb-0">{{ server_params.memory_used }} / {{ server_params.memory_total }} MiB</dd></div>
-                    <div class="d-flex justify-content-between gap-2 py-1 border-bottom"><dt class="fw-normal">Disk</dt><dd class="mb-0">{{ server_params.disk_used }} / {{ server_params.disk_total }} GiB</dd></div>
-                </dl>
-            </section>
+<section class="card mb-4" aria-labelledby="dashboard-inventory">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h2 class="h6 mb-0" id="dashboard-inventory"><i class="bi bi-hdd-stack dashboard-accent me-2" aria-hidden="true"></i>Device inventory</h2>
+        <a class="small" href="{{ url_for('devices') }}">Open inventory <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="row g-0">
+        {% for label, icon, rows in [('Top vendors', 'building', summary.vendors), ('Top models', 'cpu', summary.models)] %}
+        <div class="col-12 col-md-6 dashboard-inventory-column p-3">
+            <h3 class="small fw-semibold mb-2"><i class="bi bi-{{ icon }} dashboard-accent me-2" aria-hidden="true"></i>{{ label }}</h3>
+            {% if rows %}
+            <ul class="list-unstyled small mb-0 dashboard-inventory-list">
+                {% for name, count in rows %}
+                <li class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-break">{{ name }}</span>
+                    <span class="dashboard-inventory-count">{{ count }}<span class="visually-hidden"> devices</span></span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="small text-muted mb-0">No devices in your inventory.</p>
             {% endif %}
         </div>
+        {% endfor %}
     </div>
-</details>
+</section>
+
+{% if server_params %}
+<section class="card mb-4" aria-labelledby="dashboard-resources">
+    <h2 class="h6 card-header mb-0" id="dashboard-resources"><i class="bi bi-server dashboard-accent me-2" aria-hidden="true"></i>Server resources</h2>
+    <dl class="row g-3 small p-3 mb-0">
+        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">CPU</dt><dd class="mb-0 fw-semibold">{{ server_params.cpu_percent }}%</dd></div>
+        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">Memory</dt><dd class="mb-0 fw-semibold">{{ server_params.memory_used }} / {{ server_params.memory_total }} MiB</dd></div>
+        <div class="col-12 col-sm-4"><dt class="text-muted fw-normal">Disk</dt><dd class="mb-0 fw-semibold">{{ server_params.disk_used }} / {{ server_params.disk_total }} GiB</dd></div>
+    </dl>
+</section>
+{% endif %}
+</div>
+
+{% if summary.snapshot_total %}
+<script src="{{ url_for('static', filename='js/Chart.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard_snapshots.js') }}" defer></script>
+{% endif %}
 
 {% if session.rights == 'sadmin' %}
 <script>
