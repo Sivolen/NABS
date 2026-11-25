@@ -13,7 +13,8 @@ from nornir.core.exceptions import (
     NornirExecutionError,
     NornirSubTaskError,
 )
-from nornir.core.task import Task
+from nornir.core.task import MultiResult, Task
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import app, db, logger
 from app.models import Devices
@@ -84,15 +85,12 @@ def backup_device(device_id):
                 task=backup_config_on_db, name="Backup configuration"
             )
             host_result = result.get(str(device_id))
-            if not host_result:
+            if host_result is None:
                 return {
                     "skipped": True,
                     "connection_status": "Device changed or removed",
                 }
-            value = host_result[0].result
-            if isinstance(value, dict):
-                return value
-            raise RuntimeError("Backup task returned no result")
+            return backup_task_data(host_result)
 
 
 def run_backup_config_on_db(data):
@@ -124,12 +122,47 @@ def _release_db_connection() -> None:
         logger.warning(f"Could not release the DB connection: {release_error}")
 
 
-def _current_backup_error(stage, error):
+def _current_backup_error(stage, error, password=None):
     if isinstance(error, NornirSubTaskError):
         error = getattr(error.result, "exception", None) or error
-    lines = str(error).strip().splitlines()
-    detail = f": {lines[0]}" if lines else ""
-    return f"{stage} ({type(error).__name__}){detail}"[:300]
+    if isinstance(error, SQLAlchemyError):
+        detail = "Database operation failed"
+    else:
+        detail = str(error).strip()
+        if isinstance(password, str) and password:
+            detail = detail.replace(password, "[redacted]")
+        detail = detail.splitlines()[0] if detail else ""
+    return (f"{stage} ({type(error).__name__})" + (f": {detail}" if detail else ""))[
+        :300
+    ]
+
+
+def backup_task_data(task_result: MultiResult) -> dict:
+    """Extract a backup outcome without treating Nornir's traceback as data."""
+    if not task_result:
+        return {"connection_status": "Nornir returned no result for this device"}
+    first = task_result[0]
+    data = first.result
+    if isinstance(data, dict) and (
+        data.get("skipped") or data.get("connection_status") not in (None, "", "Ok")
+    ):
+        return data
+    if task_result.failed:
+        error = next(
+            (item.exception for item in task_result if item.exception is not None),
+            task_result.exception,
+        )
+        status = (
+            _current_backup_error(
+                "Nornir task failed", error, getattr(first.host, "password", None)
+            )
+            if error is not None
+            else "Nornir reported a failed backup without an exception"
+        )
+        return {"connection_status": status}
+    if isinstance(data, dict):
+        return data
+    return {"connection_status": "Nornir returned an invalid backup result"}
 
 
 def custom_backup(
@@ -140,12 +173,19 @@ def custom_backup(
         try:
             custom_drivers_id = get_custom_driver_id(device_id=device_id)
             if not custom_drivers_id:
-                logger.error(f"No custom driver found for device {device_id}")
-                return None
+                return {
+                    "config": None,
+                    "connection_status": "No custom driver assigned",
+                }
 
             custom_drivers = get_driver_settings(
                 custom_drivers_id=int(custom_drivers_id)
             )
+            if not custom_drivers:
+                return {
+                    "config": None,
+                    "connection_status": "Assigned custom driver is unavailable",
+                }
             task.host.platform = custom_drivers["drivers_platform"]
             commands = driver_commands(custom_drivers["drivers_commands"])
             _release_db_connection()  # the commands below can take minutes
@@ -179,7 +219,9 @@ def custom_backup(
             NornirExecutionError,
             NornirSubTaskError,
         ) as connection_error:
-            error_msg = _current_backup_error(stage, connection_error)
+            error_msg = _current_backup_error(
+                stage, connection_error, task.host.password
+            )
             logger.error(
                 f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
             )
@@ -219,7 +261,7 @@ def napalm_backup(
             NetmikoTimeoutException,
         ) as connection_error:
             error_msg = _current_backup_error(
-                "Read config with NAPALM", connection_error
+                "Read config with NAPALM", connection_error, task.host.password
             )
             logger.error(
                 f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
@@ -250,28 +292,42 @@ def backup_config_on_db(task: Task) -> dict | None:
             logger.warning(f"Invalid IP address: {ipaddress}")
             return {"connection_status": error_msg}
 
-        device_id = get_device_id(ipaddress=ipaddress)
-        if not device_id:
-            logger.error(f"Device not found in DB: {ipaddress}")
-            return {
-                "skipped": True,
-                "connection_status": "Device removed from inventory",
-            }
-        device_id = int(device_id[0])
-
-        with device_backup_lock(device_id) as acquired:
-            if not acquired:
-                return {"skipped": True, "connection_status": "Backup already running"}
-            try:
-                return _backup_device(task, ipaddress, device_id, timestamp)
-            except Exception as error:
-                db.session.rollback()
-                message = _current_backup_error("Backup processing", error)
-                logger.exception("Backup failed for device %s", device_id)
+        device_id = None
+        stage = "Look up device in the database"
+        try:
+            row = get_device_id(ipaddress=ipaddress)
+            if not row:
+                logger.error("Device not found in DB: %s", ipaddress)
+                return {
+                    "skipped": True,
+                    "connection_status": "Device removed from inventory",
+                }
+            device_id = int(row[0])
+            stage = "Acquire backup lock"
+            with device_backup_lock(device_id) as acquired:
+                if not acquired:
+                    return {
+                        "skipped": True,
+                        "connection_status": "Backup already running",
+                    }
+                stage = "Backup processing"
+                outcome = _backup_device(task, ipaddress, device_id, timestamp)
+                stage = "Release backup lock"
+            return outcome
+        except Exception as error:
+            _release_db_connection()
+            if stage == "Acquire backup lock" and isinstance(error, PermissionError):
+                message = "Cannot acquire backup lock: check write permissions on logs/backup-locks"
+            else:
+                message = _current_backup_error(stage, error, task.host.password)
+            logger.error(
+                "Backup failed for device %s (%s): %s", device_id, ipaddress, message
+            )
+            if device_id is not None:
                 update_device_status(
                     device_id=device_id, timestamp=timestamp, connection_status=message
                 )
-                return {"device_id": device_id, "connection_status": message}
+            return {"device_id": device_id, "connection_status": message}
 
 
 def _backup_device(task, ipaddress, device_id, timestamp):

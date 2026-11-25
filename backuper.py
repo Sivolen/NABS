@@ -1,14 +1,14 @@
 #!venv/bin/python3
 """Bulk backup entry point used by the CLI, scheduler and manual batch action."""
 
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any
 
 from nornir.core.exceptions import NornirExecutionError
-from nornir.core.task import MultiResult, AggregatedResult
+from nornir.core.task import AggregatedResult
 from nornir_utils.plugins.functions import print_result
 
 from app import app, logger
-from app.modules.backup_service import backup_config_on_db
+from app.modules.backup_service import backup_config_on_db, backup_task_data
 from app.modules.dbutils.db_users import get_notification_recipients
 from app.modules.email_sender import send_backup_report_email
 from app.modules.helpers import Helpers
@@ -24,59 +24,6 @@ from config import (
 )
 
 drivers = Helpers(conn_timeout=conn_timeout)
-
-
-def _get_device_error(
-    hostname: str,
-    task_result: MultiResult,
-) -> Tuple[bool, Optional[Dict[str, Any]]]:
-    """
-    Checks the task's result for errors.
-    Returns (has_error, error_info_dict) or (False, None) if there is no error.
-    """
-    host = task_result[0].host if task_result and len(task_result) > 0 else None
-    device_data = (
-        task_result[0].result if task_result and len(task_result) > 0 else None
-    )
-
-    if device_data and device_data.get("skipped"):
-        return False, None
-
-    # Case 1: Task failed (exception)
-    if task_result.failed:
-        error_msg = (
-            device_data.get("connection_status")
-            if device_data
-            and device_data.get("connection_status")
-            and device_data["connection_status"] != "Ok"
-            else str(task_result.exception)
-            if task_result.exception
-            else "Unknown error"
-        )
-        return True, {
-            "hostname": (host.data.get("display_name") or host.name)
-            if host
-            else hostname,
-            "ip": host.hostname if host else None,
-            "error": error_msg,
-        }
-
-    # Case 2: The task succeeded but returned a dictionary with an error
-    if (
-        device_data
-        and device_data.get("connection_status")
-        and device_data["connection_status"] != "Ok"
-    ):
-        return True, {
-            "hostname": (host.data.get("display_name") or host.name)
-            if host
-            else hostname,
-            "ip": host.hostname if host else None,
-            "error": device_data["connection_status"],
-        }
-
-    # There is no error
-    return False, None
 
 
 def run_backup() -> None:
@@ -100,29 +47,26 @@ def run_backup() -> None:
             for hostname, task_result in result.items():
                 total_devices += 1
 
-                # Checking if there is an error in the task
-                has_error, error_info = _get_device_error(hostname, task_result)
-                if has_error:
-                    failed_devices.append(error_info)
-                    continue
-
-                # If there is no error, we check whether the configuration has changed
-                device_data = (
-                    task_result[0].result
-                    if task_result and len(task_result) > 0
-                    else None
+                device_data = backup_task_data(task_result)
+                host = task_result[0].host if task_result else None
+                status = device_data.get("connection_status")
+                device_name = (
+                    (host.data.get("display_name") or host.name) if host else hostname
                 )
-                if not device_data or device_data.get("skipped"):
-                    host = task_result[0].host
+                if device_data.get("skipped"):
                     skipped_devices.append(
                         {
-                            "hostname": (host.data.get("display_name") or host.name)
-                            if host
-                            else hostname,
-                            "ip": host.hostname if host else "",
-                            "reason": (device_data or {}).get(
-                                "connection_status", "No backup attempted"
-                            ),
+                            "hostname": device_name,
+                            "ip": host.hostname if host else None,
+                            "reason": status,
+                        }
+                    )
+                elif status and status != "Ok":
+                    failed_devices.append(
+                        {
+                            "hostname": device_name,
+                            "ip": host.hostname if host else None,
+                            "error": status,
                         }
                     )
                 elif device_data.get("first_backup"):

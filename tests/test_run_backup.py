@@ -54,7 +54,7 @@ class TestRunBackup(unittest.TestCase):
     ):
         mock_sub_result = MagicMock()
         mock_sub_result.host = MagicMock(name="host1", hostname="10.0.0.1")
-        mock_sub_result.result = None  # не используется при ошибке
+        mock_sub_result.result = "Traceback returned by Nornir instead of a dict"
 
         mock_task_result = MagicMock()
         mock_task_result.failed = True
@@ -75,6 +75,8 @@ class TestRunBackup(unittest.TestCase):
         kwargs = mock_send_email.call_args.kwargs
         self.assertEqual(len(kwargs["changed"]), 0)
         self.assertEqual(len(kwargs["failed"]), 1)
+        self.assertIn("Connection error", kwargs["failed"][0]["error"])
+        self.assertNotIn("Traceback", kwargs["failed"][0]["error"])
 
 
 class TestNotificationSelection(unittest.TestCase):

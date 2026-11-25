@@ -26,7 +26,7 @@ class TestSharedBackup(unittest.TestCase):
         reference=None,
         saved=True,
         read_error=None,
-        retry=False
+        retry=False,
     ):
         host = Host(
             name="723",
@@ -163,6 +163,42 @@ class TestSharedBackup(unittest.TestCase):
                 self.assertIn("fixture read timed out", result["connection_status"])
                 stored.assert_not_called()
                 status.assert_called()
+
+    def test_lock_permission_error_is_reported_without_connecting(self):
+        for mode in ("single", "bulk"):
+            with self.subTest(mode=mode):
+                with patch.object(
+                    service, "device_backup_lock", side_effect=PermissionError
+                ):
+                    result, stored, status, _, _, connection = self.run_backup(mode)
+                self.assertIn("logs/backup-locks", result["connection_status"])
+                self.assertEqual(
+                    status.call_args.kwargs["connection_status"],
+                    result["connection_status"],
+                )
+                stored.assert_not_called()
+                connection.get_config.assert_not_called()
+
+    def test_single_backup_reads_nornir_exception_and_redacts_device_password(self):
+        password = "test-device-password"
+        host = Host(name="723", hostname="192.0.2.23", password=password)
+        inventory = Nornir(
+            inventory=Inventory(hosts={host.name: host}), runner=SerialRunner()
+        )
+
+        def failing_task(task):
+            raise PermissionError(f"Cannot open a device lock {password}")
+
+        with patch.object(service, "db") as db, patch.object(
+            service.Helpers, "nornir_driver_sql", return_value=inventory
+        ), patch.object(service, "backup_config_on_db", failing_task):
+            db.session.get.return_value = SimpleNamespace(
+                device_ip=host.hostname, is_enabled=True
+            )
+            result = service.backup_device(723)
+        self.assertIn("PermissionError", result["connection_status"])
+        self.assertIn("Cannot open a device lock", result["connection_status"])
+        self.assertNotIn(password, result["connection_status"])
 
     def test_short_response_is_retried_before_saving_in_both_modes(self):
         previous = "\n".join("old" for _ in range(20))
