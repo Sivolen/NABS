@@ -69,12 +69,10 @@ class Helpers:
                 f"{Path(__file__).parent.parent.parent}/netbox_config.yaml"
             )
 
-        # Get logs directory
+        # NABS configures its own logging. Initializing an inventory must not
+        # require a separate Nornir log file or reconfigure process-wide loggers.
         if self.logging_file is None:
-            self.logging_file = {
-                "log_file": f"{Path(__file__).parent.parent.parent}/logs/log.log",
-                "level": "DEBUG",
-            }
+            self.logging_file = {"enabled": False}
 
     # Put config or parameters for Nornir
     def nornir_driver(self) -> Nornir:
@@ -155,8 +153,6 @@ class Helpers:
         nr_driver = InitNornir(
             inventory=inventory, logging=self.logging_file, runner=runner
         )
-        # Put in nornir config file
-        # nr_driver = InitNornir(config_file=self.config_file, logging=self.logging_file)
         if self.username or self.password is not None:
             # Put in nornir cli username
             nr_driver.inventory.defaults.username = self.username
