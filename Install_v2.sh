@@ -135,6 +135,12 @@ priv chgrp "$SERVICE_GROUP" config.py
 priv chmod 640 config.py
 priv chown -R "$SERVICE_USER:$SERVICE_GROUP" logs backups user_uploads
 priv chmod 750 logs backups user_uploads
+# Persistent lock files can remain from an earlier root/manual run. Preserve
+# their inodes so an active process cannot acquire a different lock for the same device.
+priv mkdir -p logs/backup-locks
+priv chown -R "$SERVICE_USER:$SERVICE_GROUP" logs/backup-locks
+priv find logs/backup-locks -type d -exec chmod 750 {} +
+priv find logs/backup-locks -type f -name '*.lock' -exec chmod 640 {} +
 chmod 750 certs
 
 # ------------------------------------------------------- 7. certificate
@@ -158,6 +164,8 @@ log "8/11" "Checking the rights of '$SERVICE_USER'..."
 as_service_user test -r "$APP_DIR/config.py" ||
     die "$SERVICE_USER cannot read $APP_DIR/config.py (the directory must be traversable: check the rights of every parent directory, e.g. a home directory is usually closed)"
 as_service_user test -w "$APP_DIR/logs" || die "$SERVICE_USER cannot write to $APP_DIR/logs"
+as_service_user test -w "$APP_DIR/logs/backup-locks" ||
+    die "$SERVICE_USER cannot write to $APP_DIR/logs/backup-locks"
 as_service_user test -r "$APP_DIR/supervisor/config_gunicorn.py" ||
     die "$SERVICE_USER cannot read the application files in $APP_DIR"
 

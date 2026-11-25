@@ -222,6 +222,36 @@ sets up one lab switch. Use your own management IP address and device credential
    expression, and save. The **Dashboard** shows scheduler status, the next run, and which
    enabled devices have a saved copy.
 
+## Fix backup lock permissions after an update
+
+If a backup reports `Cannot acquire backup lock`, check the service accounts first.
+This can happen after an update when existing lock files belong to a different
+account or have restrictive permissions. Updating the code with `git pull` keeps
+the existing ownership and permissions. The installer repairs lock permissions
+when it runs.
+
+```bash
+systemctl show nabs nabs-scheduler -p User -p Group
+```
+
+The supplied services run as `nabs:nabs`. For those service accounts, repair the
+existing lock directory and files with the following commands. If your unit files
+use another account, substitute that account for `nabs:nabs`.
+
+```bash
+sudo mkdir -p /opt/NABS/logs/backup-locks
+sudo chown -R nabs:nabs /opt/NABS/logs/backup-locks
+sudo find /opt/NABS/logs/backup-locks -type d -exec chmod 750 {} +
+sudo find /opt/NABS/logs/backup-locks -type f -name '*.lock' -exec chmod 640 {} +
+sudo -u nabs test -x /opt/NABS/logs/backup-locks
+sudo -u nabs test -w /opt/NABS/logs/backup-locks
+```
+
+Keep the existing lock files in place. A running backup may hold a lock on their
+inodes. After repairing permissions, retry **Check now**. A permissions repair
+takes effect immediately. Run manual backups as the same service account so
+new lock files have the expected owner.
+
 ## Configuration restore (Beta)
 
 > [!WARNING]
