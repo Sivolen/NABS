@@ -164,6 +164,13 @@ class TestPages(UiCase):
         self.assertIn(
             "Mine", self.client.get("/restore_profiles/?q=min").get_data(as_text=True)
         )
+        no_results = self.client.get("/restore_profiles/?q=absent").get_data(
+            as_text=True
+        )
+        self.assertIn("No profiles found", no_results)
+        self.assertIn('<option value="Test"', no_results)
+        self.assertIn('id="profileFilters"', no_results)
+        self.assertIn("profileFilters.requestSubmit()", no_results)
 
     def test_builtin_detail_is_read_only(self):
         body = self.client.get(

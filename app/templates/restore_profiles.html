@@ -28,7 +28,7 @@
                     </div>
                 </div>
                 <div class="card-body border-bottom py-2">
-                    <form method="GET" action="/restore_profiles/" class="row g-2">
+                    <form method="GET" action="/restore_profiles/" class="row g-2" id="profileFilters">
                         <div class="col-12 col-md-5"><input class="form-control form-control-sm" name="q" placeholder="Search" value="{{ filters.q }}"></div>
                         <div class="col-6 col-md-2">
                             <select class="form-select form-select-sm" name="kind">
@@ -251,6 +251,11 @@
 
 <script>
 (function () {
+    const profileFilters = document.getElementById('profileFilters');
+    profileFilters.querySelectorAll('select').forEach(select => {
+        select.addEventListener('change', () => profileFilters.requestSubmit());
+    });
+
     const post = (url, body) => fetch(url, {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
     }).then(r => r.json().then(j => ({ok: r.ok, json: j})));

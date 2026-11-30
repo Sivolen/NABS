@@ -102,6 +102,7 @@ def _render(service, source=None, key=None, editor_text=None, errors=None, statu
     """The page. The detail panel shows profile (source, key); editor_text keeps what
     the user typed after a refused save so that no work is lost."""
     args = request.args
+    all_rows = service.list_profiles(session)
     rows = service.list_profiles(
         session,
         query=args.get("q", ""),
@@ -129,7 +130,7 @@ def _render(service, source=None, key=None, editor_text=None, errors=None, statu
             outdated=[r["key"] for r in rows if r.get("origin_outdated")],
             assignment_devices=assignment_devices,
             filters={k: args.get(k, "") for k in ("q", "kind", "vendor", "sort")},
-            vendors=sorted({r["vendor"] for r in rows if r.get("vendor")}),
+            vendors=sorted({r["vendor"] for r in all_rows if r.get("vendor")}),
             restore_profiles_menu_active=True,
             settings_menu_active=True,
         )
