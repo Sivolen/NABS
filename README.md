@@ -252,6 +252,19 @@ inodes. After repairing permissions, retry **Check now**. A permissions repair
 takes effect immediately. Run manual backups as the same service account so
 new lock files have the expected owner.
 
+## Intermittent login failures during bulk backup
+
+Single and bulk backups use the same device credentials and driver. Bulk backup
+opens several device sessions at once (`BACKUP_WORKERS = 20` in the sample
+`config.py`). If one device reports `NetmikoAuthenticationException` during a
+bulk run but succeeds when checked alone, compare the times in NABS and the
+device or AAA server logs. A limit on concurrent logins is one possible cause.
+To test this, set `BACKUP_WORKERS = 5` in `config.py`, restart the NABS web and
+scheduler services so they read the new setting, and repeat the bulk run.
+If the failure persists, check the device's login log and its custom driver's
+Netmiko platform setting. `Prepare device (command 1)` means the connection
+failed as the first command started; it does not prove that the command is wrong.
+
 ## Configuration restore (Beta)
 
 > [!WARNING]
@@ -262,7 +275,12 @@ new lock files have the expected owner.
 
 ### Enable restore on a lab installation
 
-1. Prepare the restore tables with the [reviewed database migration or the schema helper](docs/restore_engine.md#read-only-software-inspection).
+1. Prepare the restore tables with the [reviewed database migration or the schema helper](docs/restore_engine.md#read-only-software-inspection). After a code-only update with `git pull`, run the helper as the database-owning service user before opening a restore page:
+   ```bash
+   cd /opt/NABS
+   sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py
+   ```
+   Replace `nabs` if your service runs under another account. The helper creates only missing restore tables; then reload the page.
 2. Set `RESTORE_ENABLE_UNVERIFIED_ADAPTERS = True` in the lab installation's `config.py`.
    Restart the web application so it reads the setting.
 3. Install or start the [restore worker service](docs/restore_engine.md#installation).

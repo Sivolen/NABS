@@ -27,6 +27,7 @@ class TestSharedBackup(unittest.TestCase):
         saved=True,
         read_error=None,
         retry=False,
+        output=None,
     ):
         host = Host(
             name="723",
@@ -39,7 +40,7 @@ class TestSharedBackup(unittest.TestCase):
         outputs = (
             ["short", "hostname lab-switch\ninterface Loopback0"]
             if retry
-            else ["hostname lab-switch\ninterface Loopback0"]
+            else [output or "hostname lab-switch\ninterface Loopback0"]
         )
         if read_error:
             connection.get_config.side_effect = read_error
@@ -126,6 +127,28 @@ class TestSharedBackup(unittest.TestCase):
                             ],
                             ["terminal length 0", "show running-config"],
                         )
+
+    def test_console_notifications_are_not_saved_as_configuration(self):
+        noisy = (
+            "2026-11-30T09:00:52+11:00 %DNS-E-ERR: Failed to update . records\n"
+            "hostname lab-switch\n"
+            "object-group service HTTP_HTTPS\n"
+            ' description "2026-11-30T09:00:52+11:00 %DNS-E-ERR: keep"\n'
+            "2026-11-30T09:00:53+11:00 %DNS-E-ERR: RCODE=-1\n"
+        )
+        expected = (
+            "hostname lab-switch\n"
+            "object-group service HTTP_HTTPS\n"
+            ' description "2026-11-30T09:00:52+11:00 %DNS-E-ERR: keep"\n'
+        )
+        for mode in ("single", "bulk"):
+            for custom in (False, True):
+                with self.subTest(mode=mode, custom=custom):
+                    result, stored, _, _, _, _ = self.run_backup(
+                        mode, custom=custom, output=noisy
+                    )
+                    self.assertEqual(result["connection_status"], "Ok")
+                    self.assertEqual(stored.call_args.kwargs["config"], expected)
 
     def test_unchanged_and_failed_save_match_in_both_modes(self):
         for mode in ("single", "bulk"):

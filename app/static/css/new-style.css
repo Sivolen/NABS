@@ -2033,6 +2033,17 @@ table.dataTable thead .sorting_desc::after {
 .main-content .table-responsive table {
     margin-bottom: 0;
 }
+.device-table-wrap .dataTables_wrapper > .row {
+    margin-inline: 0;
+}
+.device-table-wrap #device-table th,
+.device-table-wrap #device-table td {
+    overflow-wrap: anywhere;
+}
+.device-table-wrap #device-table .btn-group {
+    flex-wrap: wrap;
+    justify-content: center;
+}
 .dashboard-status .status-row {
     display: flex;
     flex-wrap: wrap;

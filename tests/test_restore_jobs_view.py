@@ -4,6 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from sqlalchemy.exc import ProgrammingError
+
 import nabs_test_stubs
 
 nabs_test_stubs.install_if_missing()
@@ -655,6 +657,28 @@ class TestCompatRouteAndConfigPage(UiCase):
 
 
 class TestRegistration(unittest.TestCase):
+    def test_missing_restore_tables_show_repair_instead_of_server_error(self):
+        error = ProgrammingError(
+            "SELECT", {}, Exception('relation "restore_jobs" does not exist')
+        )
+        with view.app.test_request_context("/restore/device/357"):
+            with patch.object(view.db.session, "rollback") as rollback:
+                with patch.object(view, "render_template", return_value="repair"):
+                    self.assertEqual(view.restore_schema_error(error), ("repair", 503))
+                rollback.assert_called_once()
+
+        with view.app.test_request_context("/api/restore/job/1"):
+            with patch.object(view.db.session, "rollback"):
+                response, status = view.restore_schema_error(error)
+                self.assertEqual(status, 503)
+                self.assertIn(
+                    "restore database tables", response.get_json()["error"].lower()
+                )
+
+        with view.app.test_request_context("/devices"):
+            with self.assertRaises(ProgrammingError):
+                view.restore_schema_error(error)
+
     def test_routes_registered_and_every_view_guarded(self):
         root = Path(__file__).resolve().parent.parent
         routes = (root / "app" / "routes.py").read_text()

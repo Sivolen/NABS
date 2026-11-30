@@ -192,8 +192,7 @@ implement; `supported_actions()` is derived from what you override. Rules:
 
 ## Installation
 
-1. Unpack the code and run `flask db migrate` / review the generated migration / `flask db upgrade`.
-   Four new tables are created; no existing table or column changes.
+1. Unpack the code and run `flask db migrate` / review the generated migration / `flask db upgrade`, or run `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py` from `/opt/NABS` after a code-only update. The helper creates only missing restore tables. Five restore tables are needed; no existing table or column changes.
 2. Install the worker:
    ```bash
    sudo ln -s /opt/NABS/supervisor/nabs-restore-worker.service /etc/systemd/system/nabs-restore-worker.service

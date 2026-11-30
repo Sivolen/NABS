@@ -10,6 +10,8 @@ and writes the database.
 
 import secrets
 
+from sqlalchemy.exc import ProgrammingError
+
 from flask import (
     flash,
     jsonify,
@@ -20,7 +22,7 @@ from flask import (
     url_for,
 )
 
-from app import app, logger
+from app import app, db, logger
 from app.modules.auth.auth_users_ldap import check_auth
 from app.modules.restore import states as st
 from app.modules.restore.engine import CONFIRMATION_TTL_SECONDS
@@ -36,6 +38,40 @@ from app.modules.restore.service import (
 )
 
 STATUS = {FORBIDDEN: 403, NOT_FOUND: 404, INVALID: 400, CONFLICT: 409}
+RESTORE_TABLES = (
+    "restore_profiles",
+    "device_restore_profiles",
+    "restore_jobs",
+    "restore_job_events",
+    "restore_inspections",
+)
+
+
+@app.errorhandler(ProgrammingError)
+def restore_schema_error(error):
+    """Explain an incomplete restore installation instead of showing a 500 page."""
+    message = str(error.orig).lower()
+    is_restore_route = request.path.startswith(
+        ("/restore/", "/api/restore/", "/restore_profiles/", "/api/restore_profiles/")
+    )
+    missing_table = "does not exist" in message or "no such table" in message
+    if not (
+        is_restore_route and missing_table and any(t in message for t in RESTORE_TABLES)
+    ):
+        raise error
+
+    db.session.rollback()
+    logger.warning("Restore database tables are missing; run prepare_restore_schema.py")
+    if request.path.startswith("/api/"):
+        return (
+            jsonify(
+                {
+                    "error": "Restore database tables are missing. Ask an administrator to prepare the restore schema."
+                }
+            ),
+            503,
+        )
+    return render_template("restore_unavailable.html"), 503
 
 
 def _services():

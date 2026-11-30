@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Restore unavailable{% endblock %}
+{% block body %}
+<div class="card">
+    <div class="card-body">
+        <h1 class="h4">Restore is not ready</h1>
+        <p>The restore tables have not been created in the database. Ask an administrator to run this command on the NABS server:</p>
+        <pre class="p-3 rounded bg-body-tertiary"><code>cd /opt/NABS
+sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py</code></pre>
+        <p class="mb-0">Then reload this page. If the service uses a different account, replace <code>nabs</code> with that account.</p>
+    </div>
+</div>
+{% endblock %}

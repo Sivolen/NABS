@@ -42,6 +42,7 @@ from app.utils import (
     clear_clock_period_on_device_config,
     clear_config_patterns,
     is_incomplete_config,
+    remove_console_notifications,
 )
 import config as settings
 from config import (
@@ -375,6 +376,16 @@ def _backup_device(task, ipaddress, device_id, timestamp):
                 device_id=device_id, timestamp=timestamp, connection_status=message
             )
             return {"connection_status": message}
+
+        candidate_config, removed_notifications = remove_console_notifications(
+            candidate_config
+        )
+        if removed_notifications:
+            logger.warning(
+                "Removed %s console notification line(s) from device %s backup",
+                removed_notifications,
+                device_id,
+            )
 
         if enable_clearing:
             candidate_config = clear_config_patterns(

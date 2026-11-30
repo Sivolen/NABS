@@ -4,6 +4,19 @@ from functools import lru_cache
 from netmiko.ssh_dispatcher import CLASS_MAPPER
 
 
+_CONSOLE_NOTIFICATION = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?"
+    r"(?:Z|[+-]\d{2}:\d{2})[ \t]+%[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+){2,}:"
+    r"[^\r\n]*(?:\r?\n|$)",
+    re.MULTILINE,
+)
+
+
+def remove_console_notifications(config: str) -> tuple[str, int]:
+    """Drop timestamped CLI log lines that arrived during a configuration read."""
+    return _CONSOLE_NOTIFICATION.subn("", config)
+
+
 # Checking ipaddresses
 def check_ip(ipaddress: int | str) -> bool:
     """
