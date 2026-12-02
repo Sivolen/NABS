@@ -192,9 +192,9 @@ implement; `supported_actions()` is derived from what you override. Rules:
 
 ## Installation
 
-1. Unpack the code and run `flask db migrate` / review the generated migration / `flask db upgrade`, or run `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py` from `/opt/NABS` after a code-only update. The helper creates only missing restore tables. Five restore tables are needed; no existing table or column changes.
-2. `Install_v2.sh` installs, enables and starts `nabs-restore-worker`. On a code-only
-   update with `git pull`, or if the service was not installed previously, install it manually:
+1. After updating the code, run `sudo ./Install_v2.sh --skip-nginx` from `/opt/NABS`. It applies existing Alembic revisions and prepares the five restore tables before starting services. It does not generate a new migration during an update. For a code-only update before running the installer, `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py` creates missing restore tables. If an existing table is missing columns, the helper stops: apply a reviewed migration, then rerun the installer. Back up the database before upgrading.
+2. `Install_v2.sh` installs, enables and starts `nabs-restore-worker`. If only the
+   code was updated with `git pull` and the installer cannot be run yet, install it manually:
    ```bash
    sudo ln -s /opt/NABS/supervisor/nabs-restore-worker.service /etc/systemd/system/nabs-restore-worker.service
    sudo systemctl daemon-reload
@@ -204,6 +204,11 @@ implement; `supported_actions()` is derived from what you override. Rules:
    Exactly one worker runs (PostgreSQL advisory lock). The installer does not restart an
    already-running worker because it might be changing a device. Stop it gracefully before
    a planned manual restart; a restart marks jobs it had claimed as `unknown`.
+   The job page reads a heartbeat from `logs/restore-worker-health.json` and shows
+   **running**, **inspection only**, or **no recent signal**. An already-running worker
+   from an older release will show no signal until it is safely restarted with the new
+   code (`sudo systemctl restart nabs-restore-worker` after its active jobs finish).
+   The heartbeat reports process liveness, not connectivity to a device.
 3. Menu: **Settings → Restore Profiles** (roles `admin`, `sadmin`).
 
 ## Cisco IOS / IOS XE adapter

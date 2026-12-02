@@ -86,7 +86,6 @@ def diff_page(device_id):
 
     try:
         versions = get_config_versions(device_id)
-        last_config = get_last_config_for_device(device_id) or {}
         device_env = get_last_env_for_device(device_id) or {}
     except Exception as e:
         logger.error(f"Database error: {str(e)}")
@@ -94,7 +93,7 @@ def diff_page(device_id):
         return redirect(url_for("devices"))
 
     # Basic display logic
-    if not last_config.get("last_config"):
+    if not versions:
         flash("Device config not found", "error")
         return redirect(url_for("devices"))
 
@@ -104,13 +103,10 @@ def diff_page(device_id):
 
     return render_template(
         "diff_page.html",
-        last_config=last_config.get("last_config", ""),
-        last_config_id=last_config.get("id", 0),
-        config_versions=[
-            version for version in versions if version["id"] != last_config["id"]
-        ],
+        last_config_id=versions[0]["id"],
+        config_versions=versions[1:],
         device_environment=device_env,
-        timestamp=last_config.get("timestamp", ""),
+        timestamp=versions[0]["timestamp"],
         diff_context=get_diff_context_settings(device_env.get("device_vendor")),
     )
 

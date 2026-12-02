@@ -2,8 +2,7 @@
  * diff_page.js - controller of the config compare page (templates/diff_page.html).
  *
  *  - configuration history timeline (choose the previous version);
- *  - loading of the previous config and of the line-level opcodes
- *    (/previous_config/ and /diff_configs/, both unchanged);
+ *  - loading both configs and line-level opcodes in one /diff_configs/ request;
  *  - Side by Side / Inline switching (from the cached opcodes, no server call);
  *  - "Search in diff..." and "Show changed context" (the whole config block
  *    between delimiter lines when the vendor has them - see diff_context.js -
@@ -46,6 +45,16 @@
             if (type === "delete" || type === "replace") counts.removed += oldEnd - oldStart;
         }
         return counts;
+    }
+
+    function changeRanges(changedRows) {
+        const ranges = [];
+        changedRows.forEach(function (changed, index) {
+            if (!changed) return;
+            if (index && changedRows[index - 1]) ranges[ranges.length - 1][1] = index;
+            else ranges.push([index, index]);
+        });
+        return ranges;
     }
 
     function escapeHtml(text) {
@@ -237,6 +246,9 @@
             previousConfig: document.getElementById("previousConfig"),
             lastConfig: document.getElementById("lastConfig"),
             search: document.getElementById("search-table"),
+            changeCount: document.getElementById("diff-change-count"),
+            prevChange: document.getElementById("diff-prev-change"),
+            nextChange: document.getElementById("diff-next-change"),
             contextBtn: document.getElementById("showContextBtn"),
             viewTypes: document.querySelectorAll('input[name="viewtype"]'),
             track: document.getElementById("timeline-track"),
@@ -258,7 +270,6 @@
             return;
         }
 
-        const latestText = el.lastConfig.value;
         const versions = pageData.versions ? [
             {id: pageData.last_config_id, timestamp: pageData.latest_timestamp},
             ...pageData.versions,
@@ -276,6 +287,9 @@
             revealed: new Set(), // rows opened by the user in the "hidden lines" rows (rowKey)
             requestSeq: 0,
             abort: null,
+            changeGroups: [],
+            activeChange: -1,
+            searchTimer: null,
         };
 
         // ---------------- helpers ----------------
@@ -596,7 +610,11 @@
             state.opcodes = null;
             state.blockContext = null;
             state.revealed.clear();
+            state.changeGroups = [];
+            state.activeChange = -1;
+            updateChangeNav();
             el.previousConfig.value = "";
+            el.lastConfig.value = "";
             el.output.innerHTML = '<div class="spinner-border text-primary" role="status" aria-label="Loading comparison"></div>';
             el.timeline.setAttribute("aria-busy", "true");
             if (el.status) {
@@ -604,18 +622,10 @@
                 el.status.dataset.state = "loading";
             }
 
-            Promise.all([
-                postJson("/previous_config/", payload, signal),
-                postJson("/diff_configs/", payload, signal),
-                !pageData.versions || String(state.baseline.id) === String(pageData.last_config_id)
-                    ? Promise.resolve({status: "ok", previous_config_file: latestText})
-                    : postJson("/previous_config/", {device_id: pageData.device_id, config_id: state.baseline.id}, signal),
-            ])
-                .then(function (results) {
+            postJson("/diff_configs/", payload, signal)
+                .then(function (diff) {
                     if (seq !== state.requestSeq) return;
-                    const previous = results[0];
-                    const diff = results[1];
-                    if (previous.status !== "ok" || diff.status !== "ok" || results[2].status !== "ok") {
+                    if (diff.status !== "ok") {
                         el.output.textContent = "";
                         if (el.status) {
                             el.status.textContent = "This version is no longer available";
@@ -623,8 +633,8 @@
                         }
                         return;
                     }
-                    el.previousConfig.value = previous.previous_config_file;
-                    el.lastConfig.value = results[2].previous_config_file;
+                    el.previousConfig.value = diff.previous_config_file;
+                    el.lastConfig.value = diff.last_config_file;
                     if (el.status) {
                         const changes = changeCounts(diff.opcodes);
                         el.status.dataset.state = "ready";
@@ -708,6 +718,36 @@
             el.output.textContent = "";
             el.output.appendChild(table);
             applyRowVisibility();
+            const rows = Array.from(table.tBodies[0].rows).filter(row => !row.classList.contains("ctx-sep"));
+            state.changeGroups = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")))
+                .map(([first, last]) => rows.slice(first, last + 1));
+            if (state.activeChange >= state.changeGroups.length) state.activeChange = -1;
+            updateChangeNav();
+        }
+
+        function updateChangeNav() {
+            const total = state.changeGroups.length;
+            if (el.changeCount) el.changeCount.textContent = total
+                ? (state.activeChange + 1) + " / " + total + " changes"
+                : "0 changes";
+            if (el.prevChange) el.prevChange.disabled = !total || state.activeChange <= 0;
+            if (el.nextChange) el.nextChange.disabled = !total || state.activeChange === total - 1;
+            state.changeGroups.forEach(function (group, index) {
+                group.forEach(row => row.classList.toggle("is-current-change", index === state.activeChange));
+            });
+        }
+
+        function goToChange(index) {
+            const group = state.changeGroups[index];
+            if (!group) return;
+            if (el.search.value) {
+                clearTimeout(state.searchTimer);
+                el.search.value = "";
+                applyRowVisibility();
+            }
+            state.activeChange = index;
+            updateChangeNav();
+            group[0].scrollIntoView({behavior: "smooth", block: "center"});
         }
 
         // ---------------- search & changed context ----------------
@@ -837,12 +877,13 @@
             Array.prototype.forEach.call(el.viewTypes, function (radio) {
                 radio.addEventListener("change", renderDiff);
             });
+            if (el.prevChange) el.prevChange.addEventListener("click", () => goToChange(state.activeChange - 1));
+            if (el.nextChange) el.nextChange.addEventListener("click", () => goToChange(state.activeChange + 1));
 
             // search (debounced: big configs have thousands of rows)
-            let searchTimer = null;
             el.search.addEventListener("input", function () {
-                clearTimeout(searchTimer);
-                searchTimer = setTimeout(applyRowVisibility, SEARCH_DEBOUNCE_MS);
+                clearTimeout(state.searchTimer);
+                state.searchTimer = setTimeout(applyRowVisibility, SEARCH_DEBOUNCE_MS);
             });
 
             // Show changed context (toggle)
@@ -901,6 +942,7 @@
 
     root.diffPage = {
         changeCounts: changeCounts,
+        changeRanges: changeRanges,
         parseStamp: parseStamp,
         groupByDay: groupByDay,
         splitLines: splitLines,

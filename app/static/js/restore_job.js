@@ -73,7 +73,7 @@
 
             const status = await response.json();
             const current = document.getElementById("restoreJobContent");
-            const state = [status.status, status.stage, status.requested_action, status.events];
+            const state = [status.status, status.stage, status.requested_action, status.events, status.worker_state];
             if (JSON.stringify(state) !== JSON.stringify(JSON.parse(current.dataset.state))) {
                 const fragment = await fetch(fragmentUrl, {cache: "no-store"});
                 if (!fragment.ok) throw new Error("Job refresh failed");

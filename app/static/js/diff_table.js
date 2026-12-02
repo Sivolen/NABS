@@ -1,7 +1,7 @@
 /*
  * diff_table.js - builds the config diff table (Side by Side / Inline).
  *
- * The server (/diff_configs/) returns only line-level opcodes. Everything that
+ * The server (/diff_configs/) returns both config texts and line-level opcodes. Everything that
  * happens *inside* a changed line is calculated here, in the browser, with the
  * bundled difflib.js:
  *   - Side by Side: character-level highlighting (<del> on the old side,

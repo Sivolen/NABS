@@ -126,10 +126,36 @@ nav .col a.btn:focus {
     word-break: break-word;
 }
 
-/* Статус шедулера - перенос строки разрешён, но шрифт меньше */
-.sidebar .version-block .small {
+/* Compact service indicators below the version, with details on hover. */
+.sidebar .version-block .small,
+.sidebar .service-status-row {
     font-size: 0.7rem;
     line-height: 1.3;
+}
+
+.sidebar .service-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+    white-space: nowrap;
+    word-break: normal;
+    color: #6c757d;
+}
+
+.sidebar .service-status-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.sidebar .service-status-dot {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #95a5a6;
 }
 
 /* Main content */
@@ -529,6 +555,10 @@ main {
 
 [data-theme="dark"] .sidebar .version-block {
     border-top-color: var(--border-color);
+}
+
+[data-theme="dark"] .sidebar .service-status-row {
+    color: #adb5bd;
 }
 
 /* Текст версий и статуса шедулера в тёмной теме - делаем читаемым */

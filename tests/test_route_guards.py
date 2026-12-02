@@ -306,6 +306,53 @@ class TestAjaxReadGuards(unittest.TestCase):
             self.client.post("/diff_configs/", json={"date": "t"}).status_code, 400
         )
 
+    def test_diff_configs_returns_the_selected_pair_in_one_response(self):
+        logged_in(self.client, "sadmin", [])
+        configs = {
+            12: {
+                "id": 12,
+                "device_config": "interface X\n description old",
+                "timestamp": "t1",
+            },
+            13: {
+                "id": 13,
+                "device_config": "interface X\n description new",
+                "timestamp": "t2",
+            },
+        }
+        with patch(
+            "app.views.diff_configs.get_previous_config",
+            side_effect=lambda device_id, config_id: configs.get(config_id),
+        ) as get_config, patch(
+            "app.views.diff_configs.get_last_config_for_device"
+        ) as get_latest:
+            response = self.client.post(
+                "/diff_configs/",
+                json={"device_id": 3, "config_id": 12, "last_config_id": 13},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json["previous_config_file"], configs[12]["device_config"]
+        )
+        self.assertEqual(
+            response.json["last_config_file"], configs[13]["device_config"]
+        )
+        self.assertEqual(
+            response.json["opcodes"], [["equal", 0, 1, 0, 1], ["replace", 1, 2, 1, 2]]
+        )
+        self.assertEqual(get_config.call_count, 2)
+        get_latest.assert_not_called()
+
+    def test_diff_configs_reports_a_deleted_version(self):
+        logged_in(self.client, "sadmin", [])
+        with patch("app.views.diff_configs.get_previous_config", return_value=None):
+            response = self.client.post(
+                "/diff_configs/",
+                json={"device_id": 3, "config_id": 12, "last_config_id": 13},
+            )
+        self.assertEqual(response.json["status"], "none")
+        self.assertIsNone(response.json["previous_config_file"])
+
     def test_device_settings_of_a_foreign_device_are_refused(self):
         logged_in(self.client, "admin", [10])
         with foreign_device():

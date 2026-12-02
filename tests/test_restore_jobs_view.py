@@ -61,6 +61,12 @@ def make_ui_app():
         ),
         ("/api/restore/job/<job_id>", "api_restore_job", view.api_restore_job, ["GET"]),
         (
+            "/api/restore/worker_status",
+            "api_restore_worker_status",
+            view.api_restore_worker_status,
+            ["GET"],
+        ),
+        (
             "/restore_config/",
             "restore_config",
             restore_config_view.restore_config,
@@ -575,6 +581,34 @@ class TestDisruptivePage(UiCase):
 
 
 class TestApiAndHistory(UiCase):
+    def test_sidebar_worker_status_is_authenticated(self):
+        with patch.object(
+            view,
+            "worker_health",
+            return_value={"state": "inspection", "label": "Inspection worker only"},
+        ):
+            response = self.client.get("/api/restore/worker_status")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["state"], "inspection")
+        self.assertNotEqual(
+            make_ui_app().test_client().get("/api/restore/worker_status").status_code,
+            200,
+        )
+
+    def test_job_page_and_poll_report_worker_mode(self):
+        self.assertEqual(self.start().status_code, 302)
+        job_id = self.job_id()
+        with patch.object(
+            view,
+            "worker_health",
+            return_value={"state": "inspection", "label": "Inspection worker only"},
+        ):
+            page = self.page(job_id)
+            status = self.client.get(f"/api/restore/job/{job_id}").json
+        self.assertIn('id="restoreWorkerStatus"', page)
+        self.assertIn("restore jobs will wait", page)
+        self.assertEqual(status["worker_state"], "inspection")
+
     def test_polling_endpoint(self):
         self.start()
         data = self.client.get(f"/api/restore/job/{self.job_id()}").get_json()

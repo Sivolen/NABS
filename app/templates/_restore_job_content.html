@@ -1,7 +1,7 @@
 {% set bad = job.can_resolve_manually %}
 {% set active_step = 4 if job.terminal else (2 if job.status == 'awaiting_confirmation' and not job.requested_action else (3 if job.status in ['queued', 'running', 'verifying', 'rollback_running'] else 1)) %}
 {% set good = job.status == 'success' %}
-<div id="restoreJobContent" data-terminal="{{ 'true' if job.terminal else 'false' }}" data-state='{{ [job.status, job.stage, job.requested_action, events|length]|tojson }}'>
+<div id="restoreJobContent" data-terminal="{{ 'true' if job.terminal else 'false' }}" data-state='{{ [job.status, job.stage, job.requested_action, events|length, worker.state]|tojson }}'>
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <div>
             <h1 class="h3 mb-1">Restore {{ (device.hostname or device.ip) if device else 'device #' ~ job.device_id }} <span class="badge bg-warning text-dark ms-1">Beta</span></h1>
@@ -92,8 +92,17 @@
     <p><a class="btn btn-outline-primary btn-sm" href="/restore/new?device_id={{ job.device_id }}&amp;config_id={{ job.target_config_id }}">Prepare a new restore</a></p>
     {% endif %}
 
-    {% if job.status == 'created' and job.requested_action %}
-    <div class="alert alert-secondary small">The precheck is performed by the <code>nabs-restore-worker</code> service. If nothing happens within a minute, check that it is running.</div>
+    {% if not job.terminal %}
+    <div class="alert {% if worker.state == 'ready' %}alert-success{% elif worker.state == 'inspection' %}alert-warning{% else %}alert-danger{% endif %} small" id="restoreWorkerStatus" role="status">
+        <strong>{{ worker.label }}</strong> · <code>nabs-restore-worker</code>
+        {% if worker.state == 'inspection' %}
+        Read-only inspection is running; restore jobs will wait until the full worker starts.
+        {% elif worker.state == 'offline' %}
+        No fresh heartbeat. Check <code>systemctl status nabs-restore-worker</code> and its journal on the server.
+        {% elif job.status == 'created' and job.requested_action %}
+        The precheck is queued and will start when the worker reaches this device.
+        {% endif %}
+    </div>
     {% endif %}
     {% if job.requested_action or job.status in ['precheck_running', 'queued', 'running', 'verifying', 'rollback_running'] %}
     <div class="small text-muted mb-2"><span class="spinner-border spinner-border-sm"></span> {{ 'Waiting for device checks' if job.requested_action else job.status_label }}. Status updates automatically. You can leave this page and return from Restore history.</div>

@@ -36,6 +36,7 @@ from app.modules.restore.service import (
     RestoreService,
     ServiceError,
 )
+from app.modules.restore.worker_health import worker_health
 
 STATUS = {FORBIDDEN: 403, NOT_FOUND: 404, INVALID: 400, CONFLICT: 409}
 RESTORE_TABLES = (
@@ -192,6 +193,13 @@ def _create_and_request_precheck(restore: RestoreService):
 
 
 # --------------------------------------------------------------------- job pages
+@app.route("/api/restore/worker_status", methods=["GET"])
+@check_auth
+def api_restore_worker_status():
+    """Current restore worker mode for the sidebar indicator."""
+    return jsonify(worker_health())
+
+
 @app.route("/restore/job/<job_id>", methods=["GET"])
 @check_auth
 def restore_job(job_id):
@@ -215,6 +223,7 @@ def restore_job(job_id):
         target=target,
         precheck=view.get("precheck") or {},
         events=view["events"],
+        worker=worker_health(),
         restore_profiles_menu_active=False,
     )
 
@@ -237,6 +246,7 @@ def api_restore_job(job_id):
             "stage": view["stage"],
             "requested_action": view["requested_action"],
             "events": len(view["events"]),
+            "worker_state": worker_health()["state"],
         }
     )
 

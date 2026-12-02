@@ -55,18 +55,21 @@
             </div>
         </section>
 
-        <!-- Hidden textareas keep the ORIGINAL configs (the copy buttons use them).
-             The line break after <textarea> is swallowed by the HTML parser, so a
-             config that starts with an empty line is not shifted by one line. -->
+        <!-- The comparison response fills these with the original config text.
+             Copy buttons read them rather than the highlighted diff cells. -->
         <textarea id="previousConfig" style="display: none;"></textarea>
-        <textarea id="lastConfig" style="display: none;">
-{{ last_config }}</textarea>
+        <textarea id="lastConfig" style="display: none;"></textarea>
 
         <!-- Search -->
-        <div class="mb-3">
+        <div class="diff-tools mb-3">
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
+            </div>
+            <div class="diff-change-nav" role="group" aria-label="Navigate changes">
+                <span id="diff-change-count" role="status" aria-live="polite">0 changes</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-prev-change" aria-label="Previous change" title="Previous change" disabled><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-next-change" aria-label="Next change" title="Next change" disabled><i class="bi bi-chevron-down"></i></button>
             </div>
         </div>
 

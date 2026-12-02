@@ -323,6 +323,41 @@
     font-size: 0.75rem;
 }
 
+/* A configuration line is code: keep its indentation in both diff layouts. */
+.diff-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.diff-tools .input-group { flex: 1 1 16rem; }
+.diff-change-nav { display: flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+.diff-change-nav span { margin-right: 0.25rem; color: var(--bs-secondary-color, #6c757d); font-size: 0.875rem; }
+#diff_table tbody tr.is-current-change > td:first-of-type {
+    box-shadow: inset 3px 0 var(--cfg-accent, #fa603e);
+}
+#diff_table tbody tr.is-current-change > td {
+    outline: 1px solid var(--cfg-accent, #fa603e);
+    outline-offset: -1px;
+}
+#diff_table tbody tr {
+    height: auto;
+    line-height: 1.4;
+}
+
+#diff_table tbody th,
+#diff_table tbody td:not(.ctx-sep__cell) {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-size: 0.875rem;
+}
+
+#diff_table tbody td:not(.ctx-sep__cell) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    tab-size: 4;
+}
+
 /* ---------- Diff: highlighted characters / words inside a changed line ---------- */
 ins.table {
     background-color: #8be28b;

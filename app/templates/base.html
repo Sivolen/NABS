@@ -155,9 +155,13 @@
             <!-- Блок с версиями теперь прижат к низу через margin-top: auto, без absolute -->
             <div class="version-block mt-auto">
                 <div class="small text-muted">UI v{{ ui }} | Core v{{ core_version }}</div>
-                <div class="d-flex align-items-center mt-1">
-                    <div id="scheduler-status-dot" style="width:10px; height:10px; border-radius:50%; background:gray; margin-right:6px;"></div>
-                    <span id="scheduler-status-text" class="small">Scheduler: checking...</span>
+                <div class="service-status-row" id="scheduler-status-row" role="status" title="Checking scheduler status">
+                    <span>Scheduler</span>
+                    <span class="service-status-value"><span class="service-status-dot" id="scheduler-status-dot" aria-hidden="true"></span><span id="scheduler-status-text">...</span></span>
+                </div>
+                <div class="service-status-row" id="restore-worker-status-row" role="status" title="Checking restore worker status">
+                    <span>Restore</span>
+                    <span class="service-status-value"><span class="service-status-dot" id="restore-worker-status-dot" aria-hidden="true"></span><span id="restore-worker-status-text">...</span></span>
                 </div>
             </div>
         </div>
@@ -227,6 +231,14 @@
         link.setAttribute('aria-label', link.title);
     });
 
+    function setServiceStatus(name, label, color, detail) {
+        const row = document.getElementById(name + '-status-row');
+        const text = document.getElementById(name + '-status-text');
+        document.getElementById(name + '-status-dot').style.backgroundColor = color;
+        if (text.textContent !== label) text.textContent = label;
+        row.title = detail;
+    }
+
     // Scheduler status
     let schedulerStatusTimer;
     function updateSchedulerStatus() {
@@ -241,20 +253,44 @@
             })
             .then(data => {
                 if (!data) return;
-                const dot = document.getElementById('scheduler-status-dot');
-                const text = document.getElementById('scheduler-status-text');
-                if (!data.enabled) { dot.style.backgroundColor = '#95a5a6'; text.innerHTML = 'Scheduler: disabled'; }
-                else if (data.enabled && !data.running) { dot.style.backgroundColor = '#e74c3c'; text.innerHTML = 'Scheduler: enabled but not running'; }
-                else if (data.enabled && data.running) { dot.style.backgroundColor = '#2ecc71'; text.innerHTML = 'Scheduler: active'; }
-                else { dot.style.backgroundColor = '#f39c12'; text.innerHTML = 'Scheduler: unknown'; }
+                if (!data.enabled) setServiceStatus('scheduler', 'Off', '#95a5a6', 'Backup scheduler is disabled');
+                else if (!data.running) setServiceStatus('scheduler', 'Stopped', '#e74c3c', 'Backup scheduler is enabled but not running');
+                else setServiceStatus('scheduler', 'Active', '#2ecc71', 'Backup scheduler is running');
             })
             .catch(() => {
-                document.getElementById('scheduler-status-dot').style.backgroundColor = '#f39c12';
-                document.getElementById('scheduler-status-text').innerHTML = 'Scheduler: error';
+                setServiceStatus('scheduler', 'Error', '#f39c12', 'Could not load backup scheduler status');
             });
     }
-    updateSchedulerStatus();
     schedulerStatusTimer = setInterval(updateSchedulerStatus, 30000);
+    updateSchedulerStatus();
+
+    let restoreWorkerStatusTimer;
+    function updateRestoreWorkerStatus() {
+        fetch('/api/restore/worker_status', {cache: 'no-store'})
+            .then(res => {
+                if (res.status === 401) {
+                    clearInterval(restoreWorkerStatusTimer);
+                    return null;
+                }
+                if (!res.ok) throw new Error('Could not load restore worker status');
+                return res.json();
+            })
+            .then(data => {
+                if (!data) return;
+                if (data.state === 'ready') {
+                    setServiceStatus('restore-worker', 'Active', '#2ecc71', 'Restore worker is running');
+                } else if (data.state === 'inspection') {
+                    setServiceStatus('restore-worker', 'Inspect', '#f39c12', 'Read-only inspection is running; configuration restore is disabled');
+                } else {
+                    setServiceStatus('restore-worker', 'No signal', '#e74c3c', 'No recent restore worker heartbeat; check the service');
+                }
+            })
+            .catch(() => {
+                setServiceStatus('restore-worker', 'Error', '#f39c12', 'Could not load restore worker status');
+            });
+    }
+    restoreWorkerStatusTimer = setInterval(updateRestoreWorkerStatus, 15000);
+    updateRestoreWorkerStatus();
 
     // Scroll to top
     const scrollBtn = document.getElementById('scrollTopBtn');

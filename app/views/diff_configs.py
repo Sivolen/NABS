@@ -51,27 +51,25 @@ def diff_configs() -> object:
         else:
             last_config_dict = get_last_config_for_device(device_id=device_id)
         if previous_config_dict is None or last_config_dict is None:
-            result = "none"
             return jsonify(
                 {
-                    "status": result,
+                    "status": "none",
                     "previous_config_file": None,
+                    "last_config_file": None,
                 }
             )
-        previous_config_file: list = previous_config_dict["device_config"].splitlines()
-        # pattern = r"^\n"
-        #
-        # last_config_file: str = re.sub(pattern, "", str(last_config_dict["last_config"]))
-        # last_config_file: list = last_config_file.splitlines()
-        last_config_file: list = last_config_dict["last_config"].splitlines()
+        previous_text = previous_config_dict["device_config"]
+        last_text = last_config_dict["last_config"]
         opcodes: list = SequenceMatcher(
-            None, previous_config_file, last_config_file
+            None, previous_text.splitlines(), last_text.splitlines()
         ).get_opcodes()
 
         return jsonify(
             {
                 "status": "ok",
                 "opcodes": opcodes,
+                "previous_config_file": previous_text,
+                "last_config_file": last_text,
             }
         )
     return jsonify({"status": "error", "message": "Method not allowed"}), 405

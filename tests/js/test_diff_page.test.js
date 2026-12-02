@@ -18,6 +18,15 @@ vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: "diff_page.j
 const page = context.diffPage;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test("changeRanges: consecutive changed lines form one navigation target", () => {
+    assert.deepStrictEqual(
+        plain(page.changeRanges([false, true, true, false, true, false, true, true, true])),
+        [[1, 2], [4, 4], [6, 8]]
+    );
+    assert.deepStrictEqual(plain(page.changeRanges([false, false])), []);
+    assert.deepStrictEqual(plain(page.changeRanges([true])), [[0, 0]]);
+});
+
 // ---------------------------------------------------------------------------
 test("parseStamp: formats the stored timestamp", () => {
     assert.deepStrictEqual(plain(page.parseStamp("2026-09-29 14:32")), {

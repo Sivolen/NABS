@@ -128,6 +128,24 @@ class ViewTestBase(unittest.TestCase):
 
 
 class TestDiffPageConfigDeletion(ViewTestBase):
+    def test_compare_page_uses_version_metadata_without_loading_config_text(self):
+        logged_in(self.client, "sadmin", [])
+        versions = [
+            {"id": 13, "timestamp": "2026-12-02 12:00"},
+            {"id": 12, "timestamp": "2026-12-01 12:00"},
+        ]
+        with patch("app.views.diff.get_config_versions", return_value=versions), patch(
+            "app.views.diff.get_last_config_for_device"
+        ) as get_latest, patch(
+            "app.views.diff.render_template", return_value="ok"
+        ) as render:
+            response = self.client.get("/diff_page/3")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(render.call_args.kwargs["last_config_id"], 13)
+        self.assertEqual(render.call_args.kwargs["config_versions"], versions[1:])
+        self.assertNotIn("last_config", render.call_args.kwargs)
+        get_latest.assert_not_called()
+
     def test_authorized_user_deletes_a_config_of_the_device(self):
         logged_in(self.client, "admin", [10])
         self.delete.return_value = True

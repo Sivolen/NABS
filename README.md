@@ -276,12 +276,12 @@ failed as the first command started; it does not prove that the command is wrong
 
 ### Enable restore on a lab installation
 
-1. Prepare the restore tables with the [reviewed database migration or the schema helper](docs/restore_engine.md#read-only-software-inspection). After a code-only update with `git pull`, run the helper as the database-owning service user before opening a restore page:
+1. Prepare the restore tables with [the installer or the schema helper](docs/restore_engine.md#installation). After a code-only update with `git pull`, run the installer as described under Update. If the installer cannot be run yet, run the helper as the database-owning service user before opening a restore page:
    ```bash
    cd /opt/NABS
    sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py
    ```
-   Replace `nabs` if your service runs under another account. The helper creates only missing restore tables; then reload the page.
+   Replace `nabs` if your service runs under another account. The helper creates missing restore tables and rejects an existing table with missing columns. Resolve that error with a reviewed database migration; then reload the page.
 2. Set `RESTORE_ENABLE_UNVERIFIED_ADAPTERS = True` in the lab installation's `config.py`.
    Restart the web application so it reads the setting.
 3. Check that the [restore worker service](docs/restore_engine.md#installation) is running.
@@ -468,20 +468,15 @@ node --test tests/js/*.test.js # frontend tests (Node.js 18+, no dependencies)
 * Update NABS and virtual environment
 ```shell
 cd /opt/NABS
-sudo git checkout origin/main
 sudo git pull
 . venv/bin/activate
 pip3 install -r requirements.txt || pip install -r requirements.txt
 ```
-* Update DB. **Back up first** (`pg_dump -U nabs nabs > backup.sql`). Since this release the saved password column is TEXT (a password of 16 or more characters did not fit into `VARCHAR(100)`); widen it on an existing database before `flask db migrate`:
+* Update DB. **Back up first** (`pg_dump -U nabs nabs > backup.sql`). Run the installer from `/opt/NABS` after updating the code and dependencies:
 ```bash
-. venv/bin/activate
-python scripts/migrate_credentials_password_text.py           # dry run: only looks
-python scripts/migrate_credentials_password_text.py --apply   # idempotent, never touches the stored values
-flask db stamp head
-flask db migrate
-flask db upgrade
+sudo ./Install_v2.sh --skip-nginx
 ```
+  It applies existing Alembic revisions, widens the saved password column when needed, and creates missing restore tables. On an existing installation it does not generate a migration from the current models. If an existing restore table lacks a required column, the installer stops before restarting services; apply a reviewed migration for that schema difference and rerun it. A plain `git pull` does not update the database or install the worker.
 * Check [config_example.py](config_example.py) for new features and copy them into your config.py
 * **If upgrading from a version before the `CREDENTIALS_ENCRYPTION_KEY` setting existed**: set it (see "Required secrets" above, must differ from `TOKEN`), back up your database, then run the one-time migration to re-encrypt saved device passwords:
 ```bash

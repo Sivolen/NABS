@@ -182,13 +182,17 @@ else
     "$PYTHON" scripts/migrate_credentials_password_text.py --apply
 fi
 if [[ -d migrations ]]; then
-    "$FLASK" db upgrade                       # an existing database: bring it to the latest revision first
-    "$FLASK" db migrate -m "NABS update $(date +%F)"
-    "$FLASK" db upgrade
+    "$FLASK" db upgrade                       # apply existing revisions only
 else
     "$FLASK" db init
     "$FLASK" db migrate -m "Initial migration"
     "$FLASK" db upgrade
+fi
+if [[ -n "${NABS_RESTORE_SCHEMA_CMD:-}" ]]; then
+    # shellcheck disable=SC2086
+    $NABS_RESTORE_SCHEMA_CMD
+else
+    "$PYTHON" scripts/prepare_restore_schema.py
 fi
 
 # ------------------------------------------------------- 10. services

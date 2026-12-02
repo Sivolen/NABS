@@ -63,6 +63,7 @@ def main() -> int:
     from app.modules.restore.engine import RestoreEngine
     from app.modules.restore.worker import RestoreWorker
     from app.modules.restore.inspection import DbInspectionStore, InspectionWorker
+    from app.modules.restore.worker_health import WorkerHeartbeat
 
     def adapter_factory(adapter_type):
         # the mock is never registered here; unverified adapters only when enabled
@@ -83,30 +84,37 @@ def main() -> int:
         ).scalar()
         if not got:
             log.error("another restore worker is already running; exiting")
+            lock_connection.close()
             return 1
-        if args.inspect_only:
-            log.info(
-                "read-only software inspection worker started; restore execution disabled"
+        heartbeat = WorkerHeartbeat("inspect_only" if args.inspect_only else "full")
+        heartbeat.start()
+        try:
+            if args.inspect_only:
+                log.info(
+                    "read-only software inspection worker started; restore execution disabled"
+                )
+                run_inspection_only(
+                    InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
+                    lambda: stop["now"],
+                )
+                log.info("read-only inspection worker stopped")
+                return 0
+            store = DbJobStore()
+            engine = RestoreEngine(
+                store, DbConfigStore(), DbDeviceProvider(), adapter_factory
             )
-            run_inspection_only(
-                InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
-                lambda: stop["now"],
+            worker = RestoreWorker(
+                engine,
+                store,
+                f"{socket.gethostname()}:{os.getpid()}",
+                inspections=InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
             )
-            log.info("read-only inspection worker stopped")
-            return 0
-        store = DbJobStore()
-        engine = RestoreEngine(
-            store, DbConfigStore(), DbDeviceProvider(), adapter_factory
-        )
-        worker = RestoreWorker(
-            engine,
-            store,
-            f"{socket.gethostname()}:{os.getpid()}",
-            inspections=InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
-        )
-        log.info("restore worker started")
-        worker.run_forever(lambda: stop["now"])
-        log.info("restore worker stopped")
+            log.info("restore worker started")
+            worker.run_forever(lambda: stop["now"])
+            log.info("restore worker stopped")
+        finally:
+            heartbeat.stop()
+            lock_connection.close()
     return 0
 
 
