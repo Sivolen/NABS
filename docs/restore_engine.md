@@ -193,15 +193,17 @@ implement; `supported_actions()` is derived from what you override. Rules:
 ## Installation
 
 1. Unpack the code and run `flask db migrate` / review the generated migration / `flask db upgrade`, or run `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py` from `/opt/NABS` after a code-only update. The helper creates only missing restore tables. Five restore tables are needed; no existing table or column changes.
-2. Install the worker:
+2. `Install_v2.sh` installs, enables and starts `nabs-restore-worker`. On a code-only
+   update with `git pull`, or if the service was not installed previously, install it manually:
    ```bash
    sudo ln -s /opt/NABS/supervisor/nabs-restore-worker.service /etc/systemd/system/nabs-restore-worker.service
    sudo systemctl daemon-reload
    sudo systemctl enable --now nabs-restore-worker
    journalctl -u nabs-restore-worker -f
    ```
-   Exactly one worker runs (PostgreSQL advisory lock). It must be stopped gracefully; a restart
-   marks jobs it had claimed as `unknown`.
+   Exactly one worker runs (PostgreSQL advisory lock). The installer does not restart an
+   already-running worker because it might be changing a device. Stop it gracefully before
+   a planned manual restart; a restart marks jobs it had claimed as `unknown`.
 3. Menu: **Settings → Restore Profiles** (roles `admin`, `sadmin`).
 
 ## Cisco IOS / IOS XE adapter

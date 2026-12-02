@@ -193,7 +193,7 @@ fi
 
 # ------------------------------------------------------- 10. services
 log "10/11" "systemd services..."
-for unit in nabs nabs-scheduler; do
+for unit in nabs nabs-scheduler nabs-restore-worker; do
     target="$SYSTEMD_DIR/$unit.service"
     rendered="$(mktemp)"
     helper render "$APP_DIR/supervisor/$unit.service" > "$rendered"
@@ -211,9 +211,12 @@ for unit in nabs nabs-scheduler; do
     rm -f "$rendered"
 done
 priv systemctl daemon-reload
-priv systemctl enable nabs nabs-scheduler
+priv systemctl enable nabs nabs-scheduler nabs-restore-worker
 priv systemctl restart nabs nabs-scheduler
-for unit in nabs nabs-scheduler; do
+# A running restore worker may be applying a configuration. `start` leaves it
+# running; restarting it here could leave the device state unknown.
+priv systemctl start nabs-restore-worker
+for unit in nabs nabs-scheduler nabs-restore-worker; do
     started=0
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         if priv systemctl is-active --quiet "$unit"; then started=1; break; fi

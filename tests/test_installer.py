@@ -218,8 +218,9 @@ class TestCleanInstallation(InstallerCase):
             self.position(
                 "systemctl daemon-reload"
             ),  # ... and only then the services start
-            self.position("systemctl enable nabs nabs-scheduler"),
+            self.position("systemctl enable nabs nabs-scheduler nabs-restore-worker"),
             self.position("systemctl restart nabs nabs-scheduler"),
+            self.position("systemctl start nabs-restore-worker"),
             self.position("nginx -t"),  # nginx is checked before it is reloaded
             self.position("systemctl reload nginx"),
         ]
@@ -227,7 +228,11 @@ class TestCleanInstallation(InstallerCase):
 
     def test_units_run_as_the_service_user_from_the_installation_directory(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        for name in ("nabs.service", "nabs-scheduler.service"):
+        for name in (
+            "nabs.service",
+            "nabs-scheduler.service",
+            "nabs-restore-worker.service",
+        ):
             text = (self.systemd / name).read_text()
             self.assertIn("User=nabs", text)
             self.assertIn("Group=nabs", text)
@@ -239,14 +244,19 @@ class TestCleanInstallation(InstallerCase):
             self.assertIn(f"ReadWritePaths={self.app}/logs", text)
             self.assertNotIn("/opt/NABS", text)
 
-    def test_both_services_are_installed_enabled_and_started(self):
+    def test_all_services_are_installed_enabled_and_started(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
         self.assertTrue((self.systemd / "nabs.service").exists())
         self.assertTrue(
             (self.systemd / "nabs-scheduler.service").exists()
         )  # was missing before
-        self.assertIn("systemctl enable nabs nabs-scheduler", self.call_log())
+        self.assertTrue((self.systemd / "nabs-restore-worker.service").exists())
+        self.assertIn(
+            "systemctl enable nabs nabs-scheduler nabs-restore-worker",
+            self.call_log(),
+        )
         self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
 
     def test_nginx_uses_the_certificate_files_that_exist(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -385,9 +395,16 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
 
     def test_a_unit_with_its_own_user_is_kept(self):
         self.make_existing_installation()
+        (self.systemd / "nabs-restore-worker.service").write_text(
+            "[Service]\nUser=custom\nExecStart=/mine\n"
+        )
         self.assertEqual(self.install().returncode, 0)
         self.assertEqual(
             (self.systemd / "nabs-scheduler.service").read_text(),
+            "[Service]\nUser=custom\nExecStart=/mine\n",
+        )
+        self.assertEqual(
+            (self.systemd / "nabs-restore-worker.service").read_text(),
             "[Service]\nUser=custom\nExecStart=/mine\n",
         )
 
@@ -412,6 +429,8 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         self.make_existing_installation()
         self.assertEqual(self.install().returncode, 0)
         self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
+        self.assertNotIn("systemctl restart nabs-restore-worker", self.call_log())
 
     def test_running_the_installer_twice_changes_nothing_the_second_time(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)

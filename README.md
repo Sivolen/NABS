@@ -61,7 +61,8 @@ cd /opt && sudo git clone https://github.com/Sivolen/NABS && cd NABS
 The installer can be run again on an existing installation (update): it never overwrites `config.py`
 (secrets, DB settings), never recreates the database and keeps your nginx site and systemd units.
 It creates the unprivileged user `nabs` (the services do not run as root), the database and its owner from
-the `DB*` settings of `config.py`, installs `nabs` and `nabs-scheduler`, and does not start nginx when the
+the `DB*` settings of `config.py`, installs `nabs`, `nabs-scheduler` and
+`nabs-restore-worker`, and does not start nginx when the
 certificate is missing. Details, checks and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 The manual steps below do the same by hand.
 
@@ -283,7 +284,8 @@ failed as the first command started; it does not prove that the command is wrong
    Replace `nabs` if your service runs under another account. The helper creates only missing restore tables; then reload the page.
 2. Set `RESTORE_ENABLE_UNVERIFIED_ADAPTERS = True` in the lab installation's `config.py`.
    Restart the web application so it reads the setting.
-3. Install or start the [restore worker service](docs/restore_engine.md#installation).
+3. Check that the [restore worker service](docs/restore_engine.md#installation) is running.
+   `Install_v2.sh` installs and starts it; a code-only update with `git pull` does not.
    The full worker handles both preliminary checks and confirmed jobs. The local
    `--inspect-only` worker reads model and software information. Stop that worker before
    starting the full one because both modes use the same PostgreSQL lock.
