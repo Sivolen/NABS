@@ -368,6 +368,47 @@
 }
 
 /* A configuration line is code: keep its indentation in both diff layouts. */
+#diffoutput {
+    min-width: 0;
+    max-width: 100%;
+    padding-right: 3rem;
+}
+@media (max-width: 768px) {
+    #diffoutput { padding-right: 0; }
+}
+
+#diff_table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+}
+
+#diff_table:not(.inlinediff) thead tr > :nth-child(1),
+#diff_table:not(.inlinediff) thead tr > :nth-child(3),
+#diff_table.inlinediff thead tr > :nth-child(1),
+#diff_table.inlinediff thead tr > :nth-child(2) {
+    width: 3.25rem;
+}
+
+#diff_table:not(.inlinediff) thead tr > :nth-child(2),
+#diff_table:not(.inlinediff) thead tr > :nth-child(4) {
+    width: calc(50% - 3.25rem);
+}
+
+#diff_table.inlinediff thead th.row {
+    display: table-cell;
+}
+
+#diff_table thead th > div {
+    min-width: 0;
+    gap: 0.35rem;
+    overflow-wrap: anywhere;
+}
+
+#diff_table thead .copy-diff-btn {
+    flex-shrink: 0;
+}
+
 #diff_table tbody tr.is-current-change > td:first-of-type {
     box-shadow: inset 3px 0 var(--cfg-accent, #fa603e);
 }
