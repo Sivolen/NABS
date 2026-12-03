@@ -61,21 +61,22 @@
         <textarea id="lastConfig" style="display: none;"></textarea>
 
         <!-- Search -->
-        <div class="diff-tools mb-3">
+        <div class="mb-3">
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
-            </div>
-            <div class="diff-change-nav" role="group" aria-label="Navigate changes">
-                <span id="diff-change-count" role="status" aria-live="polite">0 changes</span>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-prev-change" aria-label="Previous change" title="Previous change" disabled><i class="bi bi-chevron-up"></i></button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-next-change" aria-label="Next change" title="Next change" disabled><i class="bi bi-chevron-down"></i></button>
             </div>
         </div>
 
         <!-- Diff table -->
         <div id="diffoutput"></div>
     </div>
+</div>
+
+<div class="diff-change-nav" role="group" aria-label="Navigate changes">
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-prev-change" aria-label="Previous change" title="Previous change" disabled><i class="bi bi-chevron-up"></i></button>
+    <span id="diff-change-count" role="status" aria-live="polite" aria-label="No changes">0/0</span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-next-change" aria-label="Next change" title="Next change" disabled><i class="bi bi-chevron-down"></i></button>
 </div>
 
 <!-- Modal Delete Confirmation -->

@@ -727,9 +727,12 @@
 
         function updateChangeNav() {
             const total = state.changeGroups.length;
-            if (el.changeCount) el.changeCount.textContent = total
-                ? (state.activeChange + 1) + " / " + total + " changes"
-                : "0 changes";
+            if (el.changeCount) {
+                el.changeCount.textContent = (state.activeChange + 1) + "/" + total;
+                el.changeCount.setAttribute("aria-label", total
+                    ? "Change " + (state.activeChange + 1) + " of " + total
+                    : "No changes");
+            }
             if (el.prevChange) el.prevChange.disabled = !total || state.activeChange <= 0;
             if (el.nextChange) el.nextChange.disabled = !total || state.activeChange === total - 1;
             state.changeGroups.forEach(function (group, index) {

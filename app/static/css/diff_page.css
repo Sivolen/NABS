@@ -323,16 +323,51 @@
     font-size: 0.75rem;
 }
 
-/* A configuration line is code: keep its indentation in both diff layouts. */
-.diff-tools {
+/* Keep change navigation reachable while the comparison scrolls. */
+.diff-change-nav {
+    position: fixed;
+    z-index: 80;
+    top: 50%;
+    right: max(0.75rem, env(safe-area-inset-right));
+    transform: translateY(-50%);
     display: flex;
+    flex-direction: column;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.2rem;
+    min-width: 2.75rem;
+    padding: 0.35rem 0.25rem;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #fff;
+    box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
 }
-.diff-tools .input-group { flex: 1 1 16rem; }
-.diff-change-nav { display: flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
-.diff-change-nav span { margin-right: 0.25rem; color: var(--bs-secondary-color, #6c757d); font-size: 0.875rem; }
+.diff-change-nav span {
+    color: #6c757d;
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+.diff-change-nav .btn {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+}
+[data-theme="dark"] .diff-change-nav {
+    background: #25282c;
+    border-color: #495057;
+}
+[data-theme="dark"] .diff-change-nav span { color: #adb5bd; }
+@media (max-width: 768px) {
+    .diff-change-nav {
+        top: auto;
+        right: max(0.75rem, env(safe-area-inset-right));
+        bottom: max(0.75rem, env(safe-area-inset-bottom));
+        transform: none;
+    }
+}
+
+/* A configuration line is code: keep its indentation in both diff layouts. */
 #diff_table tbody tr.is-current-change > td:first-of-type {
     box-shadow: inset 3px 0 var(--cfg-accent, #fa603e);
 }
