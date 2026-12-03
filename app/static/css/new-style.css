@@ -561,14 +561,10 @@ main {
     color: #adb5bd;
 }
 
-/* Текст версий и статуса шедулера в тёмной теме - делаем читаемым */
+/* Текст версий в тёмной теме - делаем читаемым */
 [data-theme="dark"] .version-block .small,
 [data-theme="dark"] .version-block .text-muted {
     color: #adb5bd !important;
-}
-
-[data-theme="dark"] #scheduler-status-text {
-    color: #adb5bd;
 }
 
 /* Таблица */
@@ -752,11 +748,6 @@ main {
 /* Светлая тема для версий (явно) */
 :root .version-block .small,
 [data-theme="light"] .version-block .small {
-    color: #6c757d;
-}
-
-:root #scheduler-status-text,
-[data-theme="light"] #scheduler-status-text {
     color: #6c757d;
 }
 
