@@ -5,7 +5,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Event, Thread
+from time import monotonic
 
 HEALTH_FILE = (
     Path(__file__).resolve().parents[3] / "logs" / "restore-worker-health.json"
@@ -22,10 +22,18 @@ def worker_health(path: Path = HEALTH_FILE, now: datetime | None = None) -> dict
         seen = datetime.fromisoformat(data["seen_at"])
         age = ((now or datetime.now(timezone.utc)) - seen).total_seconds()
         mode = data["mode"]
+        phase = data.get("phase")
     except (OSError, ValueError, TypeError, KeyError):
-        mode, age = None, float("inf")
+        mode, phase, age = None, None, float("inf")
 
-    if age < -5 or age > STALE_SECONDS or mode == "stopped":
+    if mode in {"full", "inspect_only"} and age >= -5:
+        if phase in {"starting", "ready"} and age > STALE_SECONDS:
+            return {"state": "delayed", "label": "No recent worker progress"}
+        if phase == "starting":
+            return {"state": "starting", "label": "Worker is starting"}
+        if phase is None and age <= STALE_SECONDS:
+            return {"state": "legacy", "label": "Worker progress unavailable"}
+    if phase != "ready" or age < -5 or age > STALE_SECONDS:
         return {"state": "offline", "label": "No recent worker signal"}
     if mode == "inspect_only":
         return {"state": "inspection", "label": "Inspection worker only"}
@@ -40,16 +48,19 @@ class WorkerHeartbeat:
             raise ValueError("Invalid worker mode")
         self.mode = mode
         self.path = path
-        self.stop_event = Event()
-        self.thread = Thread(target=self._run, daemon=True, name="restore-heartbeat")
+        self.last_write = float("-inf")
 
-    def _write(self, mode: str) -> None:
+    def _write(self, phase: str) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         try:
             temporary.write_text(
                 json.dumps(
-                    {"mode": mode, "seen_at": datetime.now(timezone.utc).isoformat()}
+                    {
+                        "mode": self.mode,
+                        "phase": phase,
+                        "seen_at": datetime.now(timezone.utc).isoformat(),
+                    }
                 ),
                 encoding="utf-8",
             )
@@ -57,24 +68,19 @@ class WorkerHeartbeat:
         finally:
             temporary.unlink(missing_ok=True)
 
-    def _run(self) -> None:
-        while not self.stop_event.wait(HEARTBEAT_SECONDS):
-            try:
-                self._write(self.mode)
-            except OSError:
-                log.warning("Could not update restore worker heartbeat", exc_info=True)
-
-    def start(self) -> None:
+    def _publish(self, phase: str) -> None:
         try:
-            self._write(self.mode)
+            self._write(phase)
+            self.last_write = monotonic()
         except OSError:
             log.warning("Could not write restore worker heartbeat", exc_info=True)
-        self.thread.start()
+
+    def start(self) -> None:
+        self._publish("starting")
+
+    def progress(self, *, force: bool = False) -> None:
+        if force or monotonic() - self.last_write >= HEARTBEAT_SECONDS:
+            self._publish("ready")
 
     def stop(self) -> None:
-        self.stop_event.set()
-        self.thread.join(timeout=HEARTBEAT_SECONDS + 1)
-        try:
-            self._write("stopped")
-        except OSError:
-            log.warning("Could not stop restore worker heartbeat", exc_info=True)
+        self._publish("stopped")

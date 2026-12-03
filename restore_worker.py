@@ -36,11 +36,16 @@ log = logging.getLogger("nabs.restore.worker")
 ADVISORY_LOCK_KEY = 7270011  # one restore worker per database
 
 
-def run_inspection_only(worker, should_stop, sleep=time.sleep):
+def run_inspection_only(worker, should_stop, sleep=time.sleep, *, heartbeat=None):
     """This loop has no restore engine and never reads or executes restore jobs."""
     worker.start()
+    if heartbeat is not None:
+        heartbeat.progress(force=True)
     while not should_stop():
-        if worker.run_once() == 0:
+        handled = worker.run_once()
+        if heartbeat is not None:
+            heartbeat.progress()
+        if handled == 0:
             sleep(3)
 
 
@@ -96,6 +101,7 @@ def main() -> int:
                 run_inspection_only(
                     InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
                     lambda: stop["now"],
+                    heartbeat=heartbeat,
                 )
                 log.info("read-only inspection worker stopped")
                 return 0
@@ -108,6 +114,7 @@ def main() -> int:
                 store,
                 f"{socket.gethostname()}:{os.getpid()}",
                 inspections=InspectionWorker(DbInspectionStore(), DbDeviceProvider()),
+                heartbeat=heartbeat,
             )
             log.info("restore worker started")
             worker.run_forever(lambda: stop["now"])

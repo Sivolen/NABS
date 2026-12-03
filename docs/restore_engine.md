@@ -192,7 +192,7 @@ implement; `supported_actions()` is derived from what you override. Rules:
 
 ## Installation
 
-1. After updating the code, run `sudo ./Install_v2.sh --skip-nginx` from `/opt/NABS`. It applies existing Alembic revisions and prepares the five restore tables before starting services. It does not generate a new migration during an update. For a code-only update before running the installer, `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py` creates missing restore tables. If an existing table is missing columns, the helper stops: apply a reviewed migration, then rerun the installer. Back up the database before upgrading.
+1. Back up the database and run `sudo ./Install_v2.sh --skip-nginx` from `/opt/NABS`. The installer applies existing Alembic revisions, creates missing application tables, and checks column names before starting services. For restore tables only, run `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py`. If the schema check reports missing columns, apply a reviewed migration and rerun the installer.
 2. `Install_v2.sh` installs, enables and starts `nabs-restore-worker`. If only the
    code was updated with `git pull` and the installer cannot be run yet, install it manually:
    ```bash

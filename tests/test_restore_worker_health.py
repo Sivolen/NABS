@@ -23,14 +23,16 @@ class WorkerHealthTests(unittest.TestCase):
         self.path = Path(self.directory.name) / "worker.json"
         self.now = datetime.now(timezone.utc)
 
-    def write(self, mode, seen_at):
-        self.path.write_text(json.dumps({"mode": mode, "seen_at": seen_at}))
+    def write(self, mode, seen_at, phase="ready"):
+        self.path.write_text(
+            json.dumps({"mode": mode, "seen_at": seen_at, "phase": phase})
+        )
 
-    def test_missing_and_stale_signal_is_offline(self):
+    def test_missing_signal_is_offline_and_stale_progress_is_delayed(self):
         self.assertEqual(worker_health(self.path)["state"], "offline")
         old = self.now - timedelta(seconds=21)
         self.write("full", old.isoformat())
-        self.assertEqual(worker_health(self.path, self.now)["state"], "offline")
+        self.assertEqual(worker_health(self.path, self.now)["state"], "delayed")
 
     def test_full_and_inspection_workers_have_distinct_states(self):
         self.write("full", self.now.isoformat())
@@ -43,6 +45,8 @@ class WorkerHealthTests(unittest.TestCase):
         self.assertEqual(worker_health(self.path)["state"], "offline")
         heartbeat = WorkerHeartbeat("full", self.path)
         heartbeat.start()
+        self.assertEqual(worker_health(self.path)["state"], "starting")
+        heartbeat.progress(force=True)
         self.assertEqual(worker_health(self.path)["state"], "ready")
         heartbeat.stop()
         self.assertEqual(worker_health(self.path)["state"], "offline")

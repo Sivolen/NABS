@@ -192,7 +192,7 @@ if [[ -n "${NABS_RESTORE_SCHEMA_CMD:-}" ]]; then
     # shellcheck disable=SC2086
     $NABS_RESTORE_SCHEMA_CMD
 else
-    "$PYTHON" scripts/prepare_restore_schema.py
+    "$PYTHON" scripts/prepare_restore_schema.py --all
 fi
 
 # ------------------------------------------------------- 10. services

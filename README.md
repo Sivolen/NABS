@@ -476,7 +476,8 @@ pip3 install -r requirements.txt || pip install -r requirements.txt
 ```bash
 sudo ./Install_v2.sh --skip-nginx
 ```
-  It applies existing Alembic revisions, widens the saved password column when needed, and creates missing restore tables. On an existing installation it does not generate a migration from the current models. If an existing restore table lacks a required column, the installer stops before restarting services; apply a reviewed migration for that schema difference and rerun it. A plain `git pull` does not update the database or install the worker.
+  It applies existing Alembic revisions, creates missing application tables, and widens the saved password and custom driver command columns when needed. If an existing application table lacks a required column, the installer stops before restarting services and reports the table and columns. Apply a reviewed migration for that schema difference and rerun the installer. A plain `git pull` does not update the database or install the worker.
+* After upgrading an already running restore worker, restart `nabs-restore-worker` once its queue is idle to enable the new progress indicator. `Delayed` means no recent queue progress and can appear during a long operation.
 * Check [config_example.py](config_example.py) for new features and copy them into your config.py
 * **If upgrading from a version before the `CREDENTIALS_ENCRYPTION_KEY` setting existed**: set it (see "Required secrets" above, must differ from `TOKEN`), back up your database, then run the one-time migration to re-encrypt saved device passwords:
 ```bash

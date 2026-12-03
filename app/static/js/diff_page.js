@@ -722,6 +722,7 @@
             state.changeGroups = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")))
                 .map(([first, last]) => rows.slice(first, last + 1));
             if (state.activeChange >= state.changeGroups.length) state.activeChange = -1;
+            highlightChange(state.activeChange, true);
             updateChangeNav();
         }
 
@@ -735,9 +736,11 @@
             }
             if (el.prevChange) el.prevChange.disabled = !total || state.activeChange <= 0;
             if (el.nextChange) el.nextChange.disabled = !total || state.activeChange === total - 1;
-            state.changeGroups.forEach(function (group, index) {
-                group.forEach(row => row.classList.toggle("is-current-change", index === state.activeChange));
-            });
+        }
+
+        function highlightChange(index, selected) {
+            const group = state.changeGroups[index];
+            if (group) group.forEach(row => row.classList.toggle("is-current-change", selected));
         }
 
         function goToChange(index) {
@@ -748,7 +751,9 @@
                 el.search.value = "";
                 applyRowVisibility();
             }
+            highlightChange(state.activeChange, false);
             state.activeChange = index;
+            highlightChange(index, true);
             updateChangeNav();
             group[0].scrollIntoView({behavior: "smooth", block: "center"});
         }

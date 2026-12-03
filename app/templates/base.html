@@ -281,6 +281,12 @@
                     setServiceStatus('restore-worker', 'Active', '#2ecc71', 'Restore worker is running');
                 } else if (data.state === 'inspection') {
                     setServiceStatus('restore-worker', 'Inspect', '#f39c12', 'Read-only inspection is running; configuration restore is disabled');
+                } else if (data.state === 'starting') {
+                    setServiceStatus('restore-worker', 'Starting', '#f39c12', 'Worker is checking unfinished jobs');
+                } else if (data.state === 'delayed') {
+                    setServiceStatus('restore-worker', 'Delayed', '#f39c12', 'No recent queue progress; a long job may still be running');
+                } else if (data.state === 'legacy') {
+                    setServiceStatus('restore-worker', 'Old worker', '#f39c12', 'Worker is running an older version; queue progress is unavailable');
                 } else {
                     setServiceStatus('restore-worker', 'No signal', '#e74c3c', 'No recent restore worker heartbeat; check the service');
                 }

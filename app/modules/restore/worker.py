@@ -30,6 +30,7 @@ class RestoreWorker:
         poll_seconds: float = 3.0,
         sleep: Callable[[float], None] = time.sleep,
         inspections=None,
+        heartbeat=None,
     ) -> None:
         self.engine = engine
         self.store = store
@@ -37,6 +38,7 @@ class RestoreWorker:
         self.poll_seconds = poll_seconds
         self._sleep = sleep
         self.inspections = inspections
+        self.heartbeat = heartbeat
 
     def start(self) -> list:
         """Call once at startup, only when no other worker is alive."""
@@ -59,6 +61,8 @@ class RestoreWorker:
                     handled += self._safely(
                         lambda j=job: self.engine.execute(j.id, self.worker_id), job.id
                     )
+                    if self.heartbeat is not None:
+                        self.heartbeat.progress()
         for job in sorted(self.store.list_requested("precheck"), key=lambda j: j.id):
             with device_backup_lock(job.device_id) as acquired:
                 # The engine clears the request in the same update that starts the check.
@@ -66,6 +70,8 @@ class RestoreWorker:
                     handled += self._safely(
                         lambda j=job: self.engine.run_precheck(j.id), job.id
                     )
+                    if self.heartbeat is not None:
+                        self.heartbeat.progress()
         if self.inspections is not None:
             handled += self.inspections.run_once()
         return handled
@@ -81,6 +87,11 @@ class RestoreWorker:
 
     def run_forever(self, should_stop: Optional[Callable[[], bool]] = None) -> None:
         self.start()
+        if self.heartbeat is not None:
+            self.heartbeat.progress(force=True)
         while not (should_stop and should_stop()):
-            if self.run_once() == 0:
+            handled = self.run_once()
+            if self.heartbeat is not None:
+                self.heartbeat.progress()
+            if handled == 0:
                 self._sleep(self.poll_seconds)

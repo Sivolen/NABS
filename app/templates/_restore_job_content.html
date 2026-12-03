@@ -93,12 +93,14 @@
     {% endif %}
 
     {% if not job.terminal %}
-    <div class="alert {% if worker.state == 'ready' %}alert-success{% elif worker.state == 'inspection' %}alert-warning{% else %}alert-danger{% endif %} small" id="restoreWorkerStatus" role="status">
+    <div class="alert {% if worker.state == 'ready' %}alert-success{% elif worker.state == 'offline' %}alert-danger{% else %}alert-warning{% endif %} small" id="restoreWorkerStatus" role="status">
         <strong>{{ worker.label }}</strong> · <code>nabs-restore-worker</code>
         {% if worker.state == 'inspection' %}
         Read-only inspection is running; restore jobs will wait until the full worker starts.
         {% elif worker.state == 'offline' %}
         No fresh heartbeat. Check <code>systemctl status nabs-restore-worker</code> and its journal on the server.
+        {% elif worker.state == 'delayed' %}
+        A long job may still be running. Check the worker journal if progress does not resume.
         {% elif job.status == 'created' and job.requested_action %}
         The precheck is queued and will start when the worker reaches this device.
         {% endif %}
