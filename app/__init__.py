@@ -18,7 +18,7 @@ from app.modules.logger import setup_logging
 
 __version__ = "2.10.0"
 __ui__ = "2.10.0"
-__version_date__ = "2026-11-20"
+__version_date__ = "2026-12-03"
 __author__ = "Gridnev Anton"
 __description__ = "NABS"
 __license__ = "MIT"
