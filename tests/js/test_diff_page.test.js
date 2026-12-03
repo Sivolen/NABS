@@ -18,6 +18,15 @@ vm.runInContext(fs.readFileSync(file, "utf8"), context, { filename: "diff_page.j
 const page = context.diffPage;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test("changeRanges: consecutive changed lines form one navigation target", () => {
+    assert.deepStrictEqual(
+        plain(page.changeRanges([false, true, true, false, true, false, true, true, true])),
+        [[1, 2], [4, 4], [6, 8]]
+    );
+    assert.deepStrictEqual(plain(page.changeRanges([false, false])), []);
+    assert.deepStrictEqual(plain(page.changeRanges([true])), [[0, 0]]);
+});
+
 // ---------------------------------------------------------------------------
 test("parseStamp: formats the stored timestamp", () => {
     assert.deepStrictEqual(plain(page.parseStamp("2026-09-29 14:32")), {
@@ -79,6 +88,12 @@ test("groupByDay: duplicated timestamps are collapsed", () => {
         groups[0].items.map((i) => i.version),
         [2, 1]
     );
+});
+
+test("groupByDay: distinct config IDs in the same minute stay selectable", () => {
+    const timestamp = "2026-09-29 14:32";
+    const groups = page.groupByDay([{ id: 42, timestamp }, { id: 41, timestamp }]);
+    assert.deepStrictEqual(plain(groups[0].items.map((item) => item.key)), ["42", "41"]);
 });
 
 test("groupByDay: broken timestamps do not break the timeline", () => {
@@ -167,4 +182,14 @@ test("scrollTargetLeft: a dot outside the view is centred, never reset to the st
 
 test("scrollTargetLeft: never negative", () => {
     assert.strictEqual(page.scrollTargetLeft(10, 46, 5000, 800), 0);
+});
+
+test("changeCounts: inserted, deleted and replaced lines are counted once", () => {
+    assert.deepStrictEqual(plain(page.changeCounts([
+        ["equal", 0, 2, 0, 2],
+        ["replace", 2, 4, 2, 5],
+        ["delete", 4, 5, 5, 5],
+        ["insert", 5, 5, 5, 7],
+    ])), {added: 5, removed: 3});
+    assert.deepStrictEqual(plain(page.changeCounts([["equal", 0, 1, 0, 1]])), {added: 0, removed: 0});
 });

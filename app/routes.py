@@ -1,4 +1,5 @@
-from flask import render_template, session
+from flask import flash, redirect, render_template, request, session, url_for
+from flask_wtf.csrf import CSRFError
 from app import app, logger, __version__, __ui__
 from app.modules.auth.auth_users_ldap import check_auth
 
@@ -9,7 +10,7 @@ from app.views.config import config
 from app.views.diff import diff_page, compare_config
 from app.views.logs import view_logs, download_log
 from app.views.previous_config import previous_config
-from app.views.device_status import device_status
+from app.views.device_status import device_backup_job, device_status
 from app.views.device_setting import device_settings
 from app.views.diff_configs import diff_configs
 from app.views.system import run_backup_now
@@ -27,6 +28,24 @@ from app.views.restore_config import restore_config
 from app.views.reports import reports
 from app.views.scheduler import scheduler_settings
 from app.views.validation_profiles import validation_profiles
+from app.views.restore_jobs import (
+    restore_new,
+    restore_job,
+    restore_job_confirm,
+    restore_job_cancel,
+    restore_job_recheck,
+    restore_device_jobs,
+    api_restore_job,
+)
+from app.views.restore_profiles import (
+    restore_profiles,
+    export_restore_profile,
+    api_restore_profile_validate,
+    api_restore_profile_import_preview,
+    api_restore_profile_assign_preview,
+    api_restore_profile_assign,
+    api_restore_profile_device,
+)
 from app.views.device_validation import (
     validation_report,
     api_validation_status,
@@ -49,6 +68,7 @@ ROUTE_MAPPINGS = [
     ("/config_page/<device_id>", config, ["POST", "GET"]),
     ("/compare_config/<device_id>", compare_config, ["POST", "GET"]),
     ("/device_status/", device_status, ["POST", "GET"]),
+    ("/api/devices/<int:device_id>/backup", device_backup_job, ["POST", "GET"]),
     ("/upload_config/", upload_config_route, ["POST", "GET"]),
     ("/device_settings/", device_settings, ["POST", "GET"]),
     ("/restore_config/", restore_config, ["POST", "GET"]),
@@ -81,6 +101,30 @@ ROUTE_MAPPINGS = [
     ("/api/validation_run/<device_id>", api_validation_run, ["POST"]),
     ("/api/validation_disable/<device_id>", api_validation_disable, ["POST"]),
     ("/api/validation_enable/<device_id>", api_validation_enable, ["POST"]),
+    # Restore: jobs
+    ("/restore/new", restore_new, ["GET", "POST"]),
+    ("/restore/job/<job_id>", restore_job, ["GET"]),
+    ("/restore/job/<job_id>/confirm", restore_job_confirm, ["POST"]),
+    ("/restore/job/<job_id>/cancel", restore_job_cancel, ["POST"]),
+    ("/restore/job/<job_id>/recheck", restore_job_recheck, ["POST"]),
+    ("/restore/device/<device_id>", restore_device_jobs, ["GET"]),
+    ("/api/restore/job/<job_id>", api_restore_job, ["GET"]),
+    # Restore profiles
+    ("/restore_profiles/", restore_profiles, ["POST", "GET"]),
+    ("/restore_profiles/export/<source>/<key>", export_restore_profile, ["GET"]),
+    ("/api/restore_profiles/validate", api_restore_profile_validate, ["POST"]),
+    (
+        "/api/restore_profiles/import_preview",
+        api_restore_profile_import_preview,
+        ["POST"],
+    ),
+    (
+        "/api/restore_profiles/assign_preview",
+        api_restore_profile_assign_preview,
+        ["POST"],
+    ),
+    ("/api/restore_profiles/assign", api_restore_profile_assign, ["POST"]),
+    ("/api/restore_profiles/device/<device_id>", api_restore_profile_device, ["GET"]),
 ]
 
 # Register routes dynamically
@@ -95,7 +139,23 @@ def inject_version():
     return dict(core_version=__version__, ui=__ui__)
 
 
-# Error handler for 404
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+    if request.endpoint == "login" and request.method == "POST":
+        flash(
+            "Your sign-in form expired. Please enter your credentials again.", "warning"
+        )
+        return redirect(url_for("login", next=request.args.get("next")), code=303)
+    return error.get_response()
+
+
+@app.after_request
+def avoid_caching_login_form(response):
+    if request.endpoint == "login":
+        response.cache_control.no_store = True
+    return response
+
+
 @app.errorhandler(404)
 @check_auth
 def page_not_found(error):

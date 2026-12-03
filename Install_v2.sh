@@ -135,6 +135,12 @@ priv chgrp "$SERVICE_GROUP" config.py
 priv chmod 640 config.py
 priv chown -R "$SERVICE_USER:$SERVICE_GROUP" logs backups user_uploads
 priv chmod 750 logs backups user_uploads
+# Persistent lock files can remain from an earlier root/manual run. Preserve
+# their inodes so an active process cannot acquire a different lock for the same device.
+priv mkdir -p logs/backup-locks
+priv chown -R "$SERVICE_USER:$SERVICE_GROUP" logs/backup-locks
+priv find logs/backup-locks -type d -exec chmod 750 {} +
+priv find logs/backup-locks -type f -name '*.lock' -exec chmod 640 {} +
 chmod 750 certs
 
 # ------------------------------------------------------- 7. certificate
@@ -158,6 +164,8 @@ log "8/11" "Checking the rights of '$SERVICE_USER'..."
 as_service_user test -r "$APP_DIR/config.py" ||
     die "$SERVICE_USER cannot read $APP_DIR/config.py (the directory must be traversable: check the rights of every parent directory, e.g. a home directory is usually closed)"
 as_service_user test -w "$APP_DIR/logs" || die "$SERVICE_USER cannot write to $APP_DIR/logs"
+as_service_user test -w "$APP_DIR/logs/backup-locks" ||
+    die "$SERVICE_USER cannot write to $APP_DIR/logs/backup-locks"
 as_service_user test -r "$APP_DIR/supervisor/config_gunicorn.py" ||
     die "$SERVICE_USER cannot read the application files in $APP_DIR"
 
@@ -174,18 +182,22 @@ else
     "$PYTHON" scripts/migrate_credentials_password_text.py --apply
 fi
 if [[ -d migrations ]]; then
-    "$FLASK" db upgrade                       # an existing database: bring it to the latest revision first
-    "$FLASK" db migrate -m "NABS update $(date +%F)"
-    "$FLASK" db upgrade
+    "$FLASK" db upgrade                       # apply existing revisions only
 else
     "$FLASK" db init
     "$FLASK" db migrate -m "Initial migration"
     "$FLASK" db upgrade
 fi
+if [[ -n "${NABS_RESTORE_SCHEMA_CMD:-}" ]]; then
+    # shellcheck disable=SC2086
+    $NABS_RESTORE_SCHEMA_CMD
+else
+    "$PYTHON" scripts/prepare_restore_schema.py --all
+fi
 
 # ------------------------------------------------------- 10. services
 log "10/11" "systemd services..."
-for unit in nabs nabs-scheduler; do
+for unit in nabs nabs-scheduler nabs-restore-worker; do
     target="$SYSTEMD_DIR/$unit.service"
     rendered="$(mktemp)"
     helper render "$APP_DIR/supervisor/$unit.service" > "$rendered"
@@ -203,9 +215,12 @@ for unit in nabs nabs-scheduler; do
     rm -f "$rendered"
 done
 priv systemctl daemon-reload
-priv systemctl enable nabs nabs-scheduler
+priv systemctl enable nabs nabs-scheduler nabs-restore-worker
 priv systemctl restart nabs nabs-scheduler
-for unit in nabs nabs-scheduler; do
+# A running restore worker may be applying a configuration. `start` leaves it
+# running; restarting it here could leave the device state unknown.
+priv systemctl start nabs-restore-worker
+for unit in nabs nabs-scheduler nabs-restore-worker; do
     started=0
     for _ in 1 2 3 4 5 6 7 8 9 10; do
         if priv systemctl is-active --quiet "$unit"; then started=1; break; fi

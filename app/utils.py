@@ -4,6 +4,19 @@ from functools import lru_cache
 from netmiko.ssh_dispatcher import CLASS_MAPPER
 
 
+_CONSOLE_NOTIFICATION = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?"
+    r"(?:Z|[+-]\d{2}:\d{2})[ \t]+%[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+){2,}:"
+    r"[^\r\n]*(?:\r?\n|$)",
+    re.MULTILINE,
+)
+
+
+def remove_console_notifications(config: str) -> tuple[str, int]:
+    """Drop timestamped CLI log lines that arrived during a configuration read."""
+    return _CONSOLE_NOTIFICATION.subn("", config)
+
+
 # Checking ipaddresses
 def check_ip(ipaddress: int | str) -> bool:
     """
@@ -105,14 +118,17 @@ def get_server_params() -> dict:
     disk_usage = psutil.disk_usage("/")
 
     return {
-        "cpu_percent": psutil.cpu_percent(),
+        "cpu_percent": psutil.cpu_percent(interval=0.1),
         "cpu_freq": psutil.cpu_freq(),
         "cpu_count": psutil.cpu_count(),
         "memory_total": int(memory.total / 1024 / 1024),
         "memory_used": int(memory.used / 1024 / 1024),
+        "memory_available": int(memory.available / 1024 / 1024),
+        "memory_percent": memory.percent,
         "memory_free": int(memory.free / 1024 / 1024),
         "disk_total": int(disk_usage.total / 1024 / 1024 / 1024),
         "disk_used": int(disk_usage.used / 1024 / 1024 / 1024),
+        "disk_percent": disk_usage.percent,
         "disk_free": int(disk_usage.free / 1024 / 1024 / 1024),
     }
 

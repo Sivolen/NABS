@@ -80,7 +80,7 @@ class TestGlobalSettingsRoles(unittest.TestCase):
         denied = (
             response.status_code == 302
             and response.headers["Location"].endswith("/devices")
-        ) or b"Access dined" in response.data
+        ) or response.status_code == 403
         return not denied
 
     def test_plain_user_is_refused_everywhere(self):

@@ -1,5 +1,6 @@
 # app/modules/email_sender.py
 import smtplib
+from html import escape
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from app import logger
@@ -17,12 +18,32 @@ def send_backup_report_email(
     smtp_user: str = None,
     smtp_password: str = None,
     base_url: str = None,
+    first_backups: list | None = None,
+    unchanged: int | None = None,
+    skipped: list | None = None,
 ):
     """
-    Send backup report email with changes and errors.
+    Send only changes and errors. Legacy summary arguments remain accepted
+    for compatibility but are not included in email notifications.
     """
     if not recipients:
         logger.info("No recipients, skipping email send")
+        return
+
+    changed = [
+        device
+        for device in changed
+        if not device.get("skipped")
+        and not device.get("first_backup")
+        and device.get("is_enabled") is not False
+    ]
+    failed = [
+        device
+        for device in failed
+        if not device.get("skipped") and device.get("is_enabled") is not False
+    ]
+    if not changed and not failed:
+        logger.info("No configuration changes or errors, skipping email send")
         return
 
     msg = MIMEMultipart()
@@ -36,7 +57,6 @@ def send_backup_report_email(
     body = f"""
     <h2>Backup Configuration Report</h2>
     <p><strong>Status:</strong> {status}</p>
-    <p><strong>Devices processed:</strong> {total}</p>
     <p><strong>Devices with changes:</strong> {len(changed)}</p>
     <p><strong>Errors:</strong> {len(failed)}</p>
     """
@@ -46,10 +66,13 @@ def send_backup_report_email(
         for d in changed:
             device_link = ""
             if base_url and d.get("device_id"):
-                device_link = f' - <a href="{base_url}/diff_page/{d["device_id"]}">🔍 View full diff in NABS</a>'
-            body += f'<li><b>{d.get("hostname", d["ip"])}</b> ({d["ip"]}) - {d["vendor"]} {d["model"]}{device_link}'
+                device_link = f' - <a href="{escape(base_url)}/diff_page/{d["device_id"]}">🔍 View full diff in NABS</a>'
+            hostname = escape(str(d.get("hostname") or d["ip"]))
+            ip = escape(str(d["ip"]))
+            model = escape(f'{d["vendor"]} {d["model"]}')
+            body += f"<li><b>{hostname}</b> ({ip}) - {model}{device_link}"
             if d.get("diff_summary"):
-                body += f'<pre style="background:#f4f4f4; padding:5px; margin-top:5px;">{d["diff_summary"]}</pre>'
+                body += f'<pre style="background:#f4f4f4; padding:5px; margin-top:5px;">{escape(d["diff_summary"])}</pre>'
                 if d.get("diff_truncated"):
                     body += "<p><small>... (truncated, see full diff via link above)</small></p>"
             body += "</li>"
@@ -61,7 +84,7 @@ def send_backup_report_email(
             hostname = f.get("hostname", "Unknown")
             ip = f.get("ip", "")
             error = f.get("error", "Unknown error")
-            body += f"<li><b>{hostname}</b> ({ip}): {error}</li>"
+            body += f"<li><b>{escape(str(hostname))}</b> ({escape(str(ip))}): {escape(str(error))}</li>"
         body += "</ul>"
 
     msg.attach(MIMEText(body, "html"))

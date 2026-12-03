@@ -29,10 +29,18 @@ def check_user_role_redirect(function):
             or session["rights"] == ""
             or not session["rights"] == "sadmin"
         ):
-            logger.info(f"{session}, {function.__name__}")
+            logger.info(
+                "Access check for %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
             return redirect(url_for("devices"))
         else:
-            logger.info(f"{session}, {function.__name__}")
+            logger.info(
+                "Access check for %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
             return function(*args, **kwargs)
 
     wrapper_function.__name__ = function.__name__
@@ -47,11 +55,18 @@ def check_user_role_block(function):
             or session["rights"] == ""
             or not session["rights"] in ["sadmin", "admin", "user"]
         ):
-            logger.info(f"Deny: {session}, {function.__name__}")
-            return f"Access dined {session}"
-            # return render_template('login.html')
+            logger.info(
+                "Access denied to %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
+            return "Access denied", 403
         else:
-            logger.info(f"Permit: {session}, {function.__name__}")
+            logger.info(
+                "Access granted to %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
             return function(*args, **kwargs)
 
     wrapper_function.__name__ = function.__name__
@@ -64,9 +79,17 @@ def check_user_role_block(function):
 def check_admin_or_above_block(function):
     def wrapper_function(*args, **kwargs):
         if "rights" not in session or session["rights"] not in ["sadmin", "admin"]:
-            logger.info(f"Deny (admin+ required): {session}, {function.__name__}")
-            return f"Access dined {session}"
-        logger.info(f"Permit: {session}, {function.__name__}")
+            logger.info(
+                "Admin access required for %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
+            return "Access denied", 403
+        logger.info(
+            "Access granted to %s (user_id=%s)",
+            function.__name__,
+            session.get("user_id"),
+        )
         return function(*args, **kwargs)
 
     wrapper_function.__name__ = function.__name__
@@ -102,10 +125,18 @@ def check_user_permission(function):
         if device_id is not None and session.get("rights") == "sadmin":
             return function(*args, **kwargs)
         if device_id is None or not can_access_device(session, device_id):
-            logger.info(f"{session}, {function.__name__}")
+            logger.info(
+                "Access check for %s (user_id=%s)",
+                function.__name__,
+                session.get("user_id"),
+            )
             flash("View config for this device is not allowed", "warning")
             return redirect(url_for("devices"))
-        logger.info(f"{session}, {function.__name__}")
+        logger.info(
+            "Access check for %s (user_id=%s)",
+            function.__name__,
+            session.get("user_id"),
+        )
         return function(*args, **kwargs)
 
     wrapper_function.__name__ = function.__name__

@@ -24,6 +24,16 @@ GROUP_LOOKUP = "app.modules.dbutils.db_users_permission.check_allowed_device"
 class TestDeleteConfigForDevice(unittest.TestCase):
     """The database function (Configs / db are mocked, as in the other db tests)."""
 
+    def setUp(self):
+        # the delete first asks the Restore Engine whether a job still needs the config;
+        # these tests are about the ownership check, so nothing is protected here
+        patcher = patch(
+            "app.modules.dbutils.db_utils.get_restore_protected_config_ids",
+            return_value=set(),
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @patch("app.modules.dbutils.db_utils.db")
     @patch("app.modules.dbutils.db_utils.Configs")
     def test_deletes_own_config_with_one_query_on_both_ids(self, configs, db):
@@ -98,8 +108,7 @@ class ViewTestBase(unittest.TestCase):
         )
         self.client = self.flask_app.test_client()
         patches = {
-            "check_if_previous_configuration_exists": True,
-            "get_all_cfg_timestamp_for_device": [],
+            "get_config_versions": [],
             "get_last_config_for_device": {
                 "last_config": "x",
                 "id": 9,
@@ -119,6 +128,24 @@ class ViewTestBase(unittest.TestCase):
 
 
 class TestDiffPageConfigDeletion(ViewTestBase):
+    def test_compare_page_uses_version_metadata_without_loading_config_text(self):
+        logged_in(self.client, "sadmin", [])
+        versions = [
+            {"id": 13, "timestamp": "2026-12-02 12:00"},
+            {"id": 12, "timestamp": "2026-12-01 12:00"},
+        ]
+        with patch("app.views.diff.get_config_versions", return_value=versions), patch(
+            "app.views.diff.get_last_config_for_device"
+        ) as get_latest, patch(
+            "app.views.diff.render_template", return_value="ok"
+        ) as render:
+            response = self.client.get("/diff_page/3")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(render.call_args.kwargs["last_config_id"], 13)
+        self.assertEqual(render.call_args.kwargs["config_versions"], versions[1:])
+        self.assertNotIn("last_config", render.call_args.kwargs)
+        get_latest.assert_not_called()
+
     def test_authorized_user_deletes_a_config_of_the_device(self):
         logged_in(self.client, "admin", [10])
         self.delete.return_value = True

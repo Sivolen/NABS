@@ -51,12 +51,19 @@ DB_POOL_RECYCLE = 3600  # seconds after which a connection is replaced
 GUNICORN_WORKERS = None
 # This variable contains the number of processes involved when running a single poll of a device (check device).
 proccesor_pool = 4
+# Maximum simultaneous network polls per bulk backup run.
+BACKUP_WORKERS = 20
 # Clear configs patterns
 enable_clearing = True
 clear_patterns = [
     r"! No configuration change since last restart\s*",
     r"ntp\sclock-period\s[0-9]{1,30}\n",
 ]
+# Restore Engine: adapters that have NOT been proven on real equipment are switched off.
+# A restore profile that needs one is then reported as "not runnable" and nothing can be
+# restored. Set to True only on a LAB installation, with lab devices (never on production
+# gear that nobody can reach by console).
+RESTORE_ENABLE_UNVERIFIED_ADAPTERS = False
 # Configs retention. Once a day (at night) the scheduler deletes configurations
 # older than this number of days. The latest configuration of every device is
 # ALWAYS kept, even if it is older than the retention period.
