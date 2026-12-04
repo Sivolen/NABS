@@ -62,7 +62,7 @@ The installer can be run again on an existing installation (update): it never ov
 (secrets, DB settings), never recreates the database and keeps your nginx site and systemd units.
 It creates the unprivileged user `nabs` (the services do not run as root), the database and its owner from
 the `DB*` settings of `config.py`, installs `nabs`, `nabs-scheduler` and
-`nabs-restore-worker`, and does not start nginx when the
+`nabs-restore-worker` under `nabs.target`, and does not start nginx when the
 certificate is missing. Details, checks and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 The manual steps below do the same by hand.
 
@@ -362,6 +362,23 @@ NABS already implements.
    and rollback. Verify the exact device model and software on a lab device with console
    access before marking the connector verified. See the
    [hardware acceptance checks](docs/restore_engine.md#hardware-acceptance-before-a-platform-may-be-called-supported).
+
+## Managing NABS services together
+
+Run the installer on a new or existing installation to set up and enable `nabs.target`.
+It groups the web app, scheduler and restore worker. Each service also keeps its own
+status and logs.
+
+```bash
+sudo systemctl start nabs.target
+sudo systemctl stop nabs.target
+sudo systemctl restart nabs.target
+systemctl status nabs.service nabs-scheduler.service nabs-restore-worker.service
+```
+
+Wait for any active restore to finish before stopping or restarting the target.
+For a web-only restart, use `sudo systemctl restart nabs.service`.
+On upgraded installations, any existing individual boot enablement is preserved.
 
 ## Setting up the backup scheduler (systemd service)
 

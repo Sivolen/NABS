@@ -1,0 +1,6 @@
+[Unit]
+Description=NABS web, scheduler and restore worker
+Wants=nabs.service nabs-scheduler.service nabs-restore-worker.service
+
+[Install]
+WantedBy=multi-user.target

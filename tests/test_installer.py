@@ -221,9 +221,10 @@ class TestCleanInstallation(InstallerCase):
             self.position(
                 "systemctl daemon-reload"
             ),  # ... and only then the services start
-            self.position("systemctl enable nabs nabs-scheduler nabs-restore-worker"),
+            self.position("systemctl enable nabs.target"),
             self.position("systemctl restart nabs nabs-scheduler"),
             self.position("systemctl start nabs-restore-worker"),
+            self.position("systemctl start nabs.target"),
             self.position("nginx -t"),  # nginx is checked before it is reloaded
             self.position("systemctl reload nginx"),
         ]
@@ -254,10 +255,17 @@ class TestCleanInstallation(InstallerCase):
             (self.systemd / "nabs-scheduler.service").exists()
         )  # was missing before
         self.assertTrue((self.systemd / "nabs-restore-worker.service").exists())
+        target = (self.systemd / "nabs.target").read_text()
         self.assertIn(
-            "systemctl enable nabs nabs-scheduler nabs-restore-worker",
-            self.call_log(),
+            "Wants=nabs.service nabs-scheduler.service nabs-restore-worker.service",
+            target,
         )
+        self.assertIn("WantedBy=multi-user.target", target)
+        for unit in ("nabs", "nabs-scheduler", "nabs-restore-worker"):
+            drop_in = self.systemd / f"{unit}.service.d" / "50-nabs-target.conf"
+            self.assertEqual(drop_in.read_text(), "[Unit]\nPartOf=nabs.target\n")
+        self.assertIn("systemctl enable nabs.target", self.call_log())
+        self.assertIn("systemctl start nabs.target", self.call_log())
         self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
         self.assertIn("systemctl start nabs-restore-worker", self.call_log())
 

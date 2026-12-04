@@ -213,13 +213,19 @@ for unit in nabs nabs-scheduler nabs-restore-worker; do
         echo "    $unit.service has its own User= setting: kept as it is"
     fi
     rm -f "$rendered"
+    # Keep local service definitions intact and attach them to the shared target.
+    drop_in="$SYSTEMD_DIR/$unit.service.d"
+    priv mkdir -p "$drop_in"
+    priv install -m 644 "$APP_DIR/supervisor/nabs-stack.conf" "$drop_in/50-nabs-target.conf"
 done
+priv install -m 644 "$APP_DIR/supervisor/nabs.target" "$SYSTEMD_DIR/nabs.target"
 priv systemctl daemon-reload
-priv systemctl enable nabs nabs-scheduler nabs-restore-worker
+priv systemctl enable nabs.target
 priv systemctl restart nabs nabs-scheduler
 # A running restore worker may be applying a configuration. `start` leaves it
 # running; restarting it here could leave the device state unknown.
 priv systemctl start nabs-restore-worker
+priv systemctl start nabs.target
 for unit in nabs nabs-scheduler nabs-restore-worker; do
     started=0
     for _ in 1 2 3 4 5 6 7 8 9 10; do
