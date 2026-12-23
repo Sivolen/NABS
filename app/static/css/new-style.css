@@ -216,11 +216,34 @@ li {
     background-color: #b3ecec;
 }
 
-/* Кнопка прокрутки вверх (базовые стили) */
-.scroll-top-btn {
+.page-overlays {
     position: fixed;
-    bottom: 40px;
-    right: 20px;
+    inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.75rem;
+    z-index: 1090;
+    pointer-events: none;
+}
+
+.page-overlays .toast-container {
+    max-width: 100%;
+}
+
+.page-overlays .toast {
+    pointer-events: auto;
+    overflow-wrap: anywhere;
+}
+
+.page-overlays .toast-body {
+    max-height: 40vh;
+    max-height: 40dvh;
+    overflow-y: auto;
+}
+
+.scroll-top-btn {
     display: none;
     justify-content: center;
     align-items: center;
@@ -231,7 +254,7 @@ li {
     border: 1px solid #dee2e6;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
     cursor: pointer;
-    z-index: 999;
+    pointer-events: auto;
     transition: all 0.2s ease;
     color: #333;
 }
