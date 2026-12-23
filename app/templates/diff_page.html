@@ -1,6 +1,6 @@
 {% extends 'base.html' %} {% block title %}Config compare {{ ipaddress }}{% endblock %} {% block body %}
 <link rel="stylesheet" href="{{url_for('static', filename='css/table.css')}}" />
-<link rel="stylesheet" href="{{url_for('static', filename='css/diff_page.css')}}" />
+<link rel="stylesheet" href="{{url_for('static', filename='css/diff_page.css', v=ui)}}" />
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
@@ -64,8 +64,8 @@
         <textarea id="lastConfig" style="display: none;"></textarea>
 
         <!-- Search -->
-        <div class="diff-toolbar mb-3">
-            <div class="input-group diff-toolbar__search">
+        <div class="mb-3">
+            <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
                 <span class="input-group-text" id="diff-search-count" aria-live="polite">0 matches</span>
@@ -73,8 +73,8 @@
                 <button type="button" class="btn btn-outline-secondary" id="diff-search-next" title="Next matching row" aria-label="Next matching row" disabled><i class="bi bi-chevron-down"></i></button>
                 <button type="button" class="btn btn-outline-secondary" id="diff-search-clear" title="Clear search" aria-label="Clear search"><i class="bi bi-x-lg"></i></button>
             </div>
-            <span id="timeline-status" class="diff-summary" role="status" aria-live="polite"></span>
         </div>
+        <span id="timeline-status" class="visually-hidden" role="status" aria-live="polite"></span>
 
         <!-- Diff table -->
         <div id="diffoutput"></div>
@@ -115,8 +115,8 @@
 <!-- Data for diff_page.js -->
 <script type="application/json" id="diff-page-data">{{ {"device_id": device_environment.get("device_id"), "versions": config_versions, "last_config_id": last_config_id, "latest_timestamp": timestamp, "context": diff_context}|tojson }}</script>
 <script type="text/javascript" src="{{url_for('static', filename='js/difflib.js')}}"></script>
-<script type="text/javascript" src="{{url_for('static', filename='js/diff_table.js')}}"></script>
+<script type="text/javascript" src="{{url_for('static', filename='js/diff_table.js', v=ui)}}"></script>
 <script type="text/javascript" src="{{url_for('static', filename='js/diff_context.js')}}"></script>
 <script type="text/javascript" src="{{url_for('static', filename='js/diff_align.js')}}"></script>
-<script type="text/javascript" src="{{url_for('static', filename='js/diff_page.js')}}"></script>
+<script type="text/javascript" src="{{url_for('static', filename='js/diff_page.js', v=ui)}}"></script>
 {% endblock %}

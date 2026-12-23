@@ -287,6 +287,7 @@
             dots: [], // dot buttons, newest first
             selected: null, // selected version key
             opcodes: null, // line-level opcodes for the selected version
+            changeSummary: null,
             blockContext: null, // block ranges/masks of the selected version, or null (N rows mode)
             contextOnly: false,
             revealed: new Set(), // rows opened by the user in the "hidden lines" rows (rowKey)
@@ -626,6 +627,7 @@
                 : { device_id: pageData.device_id, date: ts };
 
             state.opcodes = null;
+            state.changeSummary = null;
             state.blockContext = null;
             state.revealed.clear();
             state.changeGroups = [];
@@ -647,7 +649,7 @@
                 .then(function (diff) {
                     if (seq !== state.requestSeq) return;
                     if (diff.status !== "ok") {
-                        el.output.textContent = "";
+                        el.output.textContent = "This version is no longer available";
                         if (el.status) {
                             el.status.textContent = "This version is no longer available";
                             el.status.dataset.state = "error";
@@ -656,20 +658,13 @@
                     }
                     el.previousConfig.value = diff.previous_config_file;
                     el.lastConfig.value = diff.last_config_file;
+                    state.changeSummary = changeCounts(diff.opcodes);
                     if (el.status) {
-                        const changes = changeCounts(diff.opcodes);
+                        const changes = state.changeSummary;
                         el.status.dataset.state = "ready";
-                        el.status.replaceChildren();
-                        if (changes.added || changes.removed) {
-                            for (const [kind, label] of [["added", "+" + changes.added + " added"], ["removed", "−" + changes.removed + " removed"]]) {
-                                const count = document.createElement("span");
-                                count.className = "diff-stat diff-stat--" + kind;
-                                count.textContent = label;
-                                el.status.appendChild(count);
-                            }
-                        } else {
-                            el.status.textContent = "No changes";
-                        }
+                        el.status.textContent = changes.added || changes.removed
+                            ? `${changes.added} lines added, ${changes.removed} lines removed`
+                            : "No changes";
                     }
                     state.opcodes = refineOpcodes(diff.opcodes);
                     state.blockContext = resolveBlockContext();
@@ -740,6 +735,7 @@
                 baseTextLines: splitLines(el.previousConfig.value),
                 newTextLines: splitLines(el.lastConfig.value),
                 opcodes: state.opcodes,
+                changeSummary: state.changeSummary,
                 baseTextName: "Selected config: " + (el.label ? el.label.textContent : ""),
                 newTextName: "Compare with: " + (state.baseline ? state.baseline.timestamp + " (#" + state.baseline.id + ")" : "Latest config"),
                 viewType: currentViewType(),

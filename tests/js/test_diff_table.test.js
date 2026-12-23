@@ -389,6 +389,27 @@ test("Side by Side: table has one id and the copy buttons in the header", () => 
     );
 });
 
+test("Side by Side: each count belongs to its configuration header", () => {
+    const table = build(["a", "old"], ["a", "new", "extra"], 0, {changeSummary: {added: 2, removed: 1}});
+    const headers = table.children[0].children[0].children;
+    const counts = node => textOf(node.find(n => n.hasClass("diff-header-count")));
+    assert.deepStrictEqual(counts(headers[1]), ["−1"]);
+    assert.deepStrictEqual(counts(headers[3]), ["+2"]);
+});
+
+test("Header counts omit zero and remain visible in Inline mode", () => {
+    const summary = {added: 2, removed: 0};
+    const oldLines = ["a"];
+    const newLines = ["a", "new", "extra"];
+    for (const viewType of [0, 2]) {
+        const table = build(oldLines, newLines, viewType, {changeSummary: summary});
+        const counts = table.children[0].find(n => n.hasClass("diff-header-count"));
+        assert.deepStrictEqual(textOf(counts), ["+2"]);
+    }
+    const equal = build(oldLines, oldLines, 0, {changeSummary: {added: 0, removed: 0}});
+    assert.deepStrictEqual(textOf(equal.children[0].find(n => n.hasClass("diff-header-count"))), ["No changes"]);
+});
+
 // ---------------------------------------------------------------------------
 // Inline table
 // ---------------------------------------------------------------------------

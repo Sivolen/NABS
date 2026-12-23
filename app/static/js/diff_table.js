@@ -258,6 +258,7 @@
      *   baseTextLines, newTextLines - arrays of lines
      *   opcodes                     - line-level opcodes from the server
      *   baseTextName, newTextName   - column titles
+     *   changeSummary              - optional {added, removed} line counts
      *   contextSize                 - (optional) collapse long equal blocks
      *   viewType                    - 0: Side by Side, 1: Inline, 2: Inline with
      *                                 word-level highlighting
@@ -283,17 +284,49 @@
         const headRow = document.createElement("tr");
         thead.appendChild(headRow);
 
-        // Title on the left, copy button(s) on the right
-        function createAlignedHeaderCell(text, button) {
+        const summary = params.changeSummary;
+
+        function createHeaderCount(kind, value) {
+            const count = document.createElement("span");
+            count.className = "diff-header-count diff-header-count--" + kind;
+            const label = kind === "added" ? "+" : "−";
+            count.appendChild(document.createTextNode(label + value));
+            count.title = `${value} ${value === 1 ? "line" : "lines"} ${kind}`;
+            count.setAttribute("aria-label", count.title);
+            return count;
+        }
+
+        function createHeaderSummary(side) {
+            if (!summary) return null;
+            const counts = document.createElement("span");
+            counts.className = "diff-header-counts";
+            if (side !== "new" && summary.removed > 0) counts.appendChild(createHeaderCount("removed", summary.removed));
+            if (side !== "old" && summary.added > 0) counts.appendChild(createHeaderCount("added", summary.added));
+            if (side !== "old" && !summary.added && !summary.removed) {
+                const unchanged = document.createElement("span");
+                unchanged.className = "diff-header-count diff-header-count--unchanged";
+                unchanged.appendChild(document.createTextNode("No changes"));
+                counts.appendChild(unchanged);
+            }
+            return counts.children.length ? counts : null;
+        }
+
+        // Title on the left, line counts and copy button(s) on the right.
+        function createAlignedHeaderCell(text, button, side) {
             const th = document.createElement("th");
             th.className = inline ? "row" : "col";
             const wrapper = document.createElement("div");
-            wrapper.style.display = "flex";
-            wrapper.style.justifyContent = "space-between";
-            wrapper.style.alignItems = "center";
-            wrapper.style.width = "100%";
-            wrapper.appendChild(document.createTextNode(text));
-            if (button) wrapper.appendChild(button);
+            wrapper.className = "diff-column-heading";
+            const title = document.createElement("span");
+            title.className = "diff-column-title";
+            title.appendChild(document.createTextNode(text));
+            wrapper.appendChild(title);
+            const actions = document.createElement("span");
+            actions.className = "diff-column-actions";
+            const counts = createHeaderSummary(side);
+            if (counts) actions.appendChild(counts);
+            if (button) actions.appendChild(button);
+            wrapper.appendChild(actions);
             th.appendChild(wrapper);
             return th;
         }
@@ -305,15 +338,15 @@
             btnGroup.className = "copy-buttons-group ms-2";
             btnGroup.appendChild(createCopyButton("prev", "Copy previous config"));
             btnGroup.appendChild(createCopyButton("last", "Copy last config"));
-            headRow.appendChild(createAlignedHeaderCell(baseTextName + " vs. " + newTextName, btnGroup));
+            headRow.appendChild(createAlignedHeaderCell(baseTextName + " vs. " + newTextName, btnGroup, "both"));
         } else {
             headRow.appendChild(document.createElement("th"));
             headRow.appendChild(
-                createAlignedHeaderCell(baseTextName, createCopyButton("prev", "Copy previous config"))
+                createAlignedHeaderCell(baseTextName, createCopyButton("prev", "Copy previous config"), "old")
             );
             headRow.appendChild(document.createElement("th"));
             headRow.appendChild(
-                createAlignedHeaderCell(newTextName, createCopyButton("last", "Copy last config"))
+                createAlignedHeaderCell(newTextName, createCopyButton("last", "Copy last config"), "new")
             );
         }
 
