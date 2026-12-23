@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Scheduler Settings{% endblock %}
 {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scheduler.css') }}">
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/">Home</a></li>
@@ -25,53 +26,56 @@
             </div>
 
             <div class="row mb-3">
-                <div class="col-sm-3">
-                    <label for="trigger_type" class="form-label">Trigger Type</label>
-                    <select class="form-select" id="trigger_type" name="trigger_type">
+                <div class="col-md-4 col-xl-3">
+                    <label for="schedule-mode" class="form-label">Schedule type</label>
+                    <select class="form-select" id="schedule-mode">
                         <option value="interval" {% if settings.trigger_type == 'interval' %}selected{% endif %}>Interval (seconds)</option>
-                        <option value="cron" {% if settings.trigger_type == 'cron' %}selected{% endif %}>Cron Expression</option>
+                        <option value="weekly">Days and times</option>
+                        <option value="advanced" {% if settings.trigger_type == 'cron' %}selected{% endif %}>Advanced (Cron expression)</option>
                     </select>
+                    <input type="hidden" id="trigger_type" name="trigger_type" value="{{ settings.trigger_type }}">
                 </div>
-                <div class="col-sm-4 interval-options">
+                <div class="col-md-8 col-xl-5 interval-options" {% if settings.trigger_type != 'interval' %}hidden{% endif %}>
                     <label for="interval_seconds" class="form-label">Interval (seconds)</label>
                     <input type="number" class="form-control" id="interval_seconds" name="interval_seconds" value="{{ settings.interval_seconds }}" min="60">
                     <div class="form-text">Minimum interval is 60 seconds.</div>
                 </div>
-                <div class="col-sm-5 cron-options" style="display: none;">
-                    <label class="form-label" for="schedule-mode">Schedule editor</label>
-                    <select class="form-select mb-2" id="schedule-mode">
-                        <option value="weekly">Time and days of week</option>
-                        <option value="advanced">Cron expression</option>
-                    </select>
-                    <div id="weekly-schedule" hidden>
-                        <label class="form-label" for="schedule-time">Time ({{ scheduler_timezone }})</label>
-                        <input class="form-control mb-2" type="time" id="schedule-time" value="02:00">
-                        <div class="d-flex gap-2 flex-wrap mb-2" role="group" aria-label="Days of week">
+                <div class="col-md-8 col-xl-9" id="weekly-schedule" hidden>
+                        <label class="form-label">Days of week</label>
+                        <div class="scheduler-days mb-3" role="group" aria-label="Days of week">
                             {% for day in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] %}
-                            <label class="form-check-label"><input type="checkbox" class="form-check-input schedule-day" value="{{ day }}" checked> {{ day|capitalize }}</label>
+                            <input type="checkbox" class="btn-check schedule-day" id="schedule-day-{{ day }}" value="{{ day }}" checked autocomplete="off">
+                            <label class="btn btn-outline-secondary btn-sm" for="schedule-day-{{ day }}">{{ day|capitalize }}</label>
                             {% endfor %}
                         </div>
-                    </div>
+                        <label class="form-label" for="schedule-time">Run times ({{ scheduler_timezone }})</label>
+                        <div id="schedule-times" class="scheduler-times"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="schedule-add-time"><i class="bi bi-plus-lg"></i> Add time</button>
+                        <div id="schedule-validation" class="form-text" role="status"></div>
+                </div>
+                <div class="col-md-8 col-xl-7 cron-options" {% if settings.trigger_type != 'cron' %}hidden{% endif %}>
                     <label for="cron_expression" class="form-label">Cron expression</label>
-                    <input type="text" class="form-control" id="cron_expression" name="cron_expression" value="{{ settings.cron_expression }}" placeholder="0 2 * * *">
-                    <div class="form-text">Example: '0 2 * * *' for daily at 2:00 AM.</div>
+                    <input type="text" class="form-control" id="cron_expression" name="cron_expression" value="{{ settings.cron_expression }}" placeholder="0 2 * * *" maxlength="100">
+                    <div class="form-text">Use advanced mode for monthly schedules or complex expressions.</div>
                 </div>
             </div>
 
             <div class="row mb-3">
                 <div class="col-sm-12">
-                    <div class="alert alert-{% if settings.scheduler_running %}info{% else %}danger{% endif %}">
-                        <strong>Scheduler service:</strong>
+                    <div class="scheduler-service" role="status">
+                        <span class="scheduler-service__dot {% if settings.scheduler_running %}is-running{% endif %}" aria-hidden="true"></span>
+                        <span><strong>Scheduler service</strong> ·
                         {% if settings.scheduler_running %}
-                            ✅ Running.
+                            Running
                         {% else %}
-                            ❌ Not running. Start with: systemctl start nabs-scheduler
+                            Not running. Start with <code>systemctl start nabs-scheduler</code>
                         {% endif %}
                         {% if settings.is_enabled %}
-                            (enabled in DB)
+                            · Enabled
                         {% else %}
-                            (disabled in DB)
+                            · Disabled
                         {% endif %}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -107,53 +111,10 @@
     </div>
 </div>
 
+<script src="{{ url_for('static', filename='js/scheduler_schedule.js') }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        const triggerTypeSelect = document.getElementById('trigger_type');
-        const intervalOptions = document.querySelector('.interval-options');
-        const cronOptions = document.querySelector('.cron-options');
-        const mode = document.getElementById('schedule-mode');
-        const weekly = document.getElementById('weekly-schedule');
-        const time = document.getElementById('schedule-time');
-        const expression = document.getElementById('cron_expression');
-        const days = Array.from(document.querySelectorAll('.schedule-day'));
-        const parts = expression.value.trim().split(/\s+/);
-        const namedDays = parts[4] === '*' ? days.map(day => day.value) : (parts[4] || '').split(',');
-        const simple = parts.length === 5 && /^\d{1,2}$/.test(parts[0]) && /^\d{1,2}$/.test(parts[1]) && Number(parts[0]) < 60 && Number(parts[1]) < 24 && parts[2] === '*' && parts[3] === '*' && namedDays.every(day => days.some(input => input.value === day));
-        mode.value = simple ? 'weekly' : 'advanced';
-        if (simple) {
-            time.value = parts[1].padStart(2, '0') + ':' + parts[0].padStart(2, '0');
-            days.forEach(day => { day.checked = namedDays.includes(day.value); });
-        }
-        function syncWeekly() {
-            const selected = days.filter(day => day.checked).map(day => day.value);
-            const active = triggerTypeSelect.value === 'cron' && mode.value === 'weekly';
-            weekly.hidden = mode.value !== 'weekly';
-            expression.readOnly = mode.value === 'weekly';
-            time.required = active;
-            time.setCustomValidity(active && !selected.length ? 'Select at least one day.' : '');
-            if (active && time.value && selected.length) {
-                const [hour, minute] = time.value.split(':').map(Number);
-                expression.value = `${minute} ${hour} * * ${selected.length === 7 ? '*' : selected.join(',')}`;
-            }
-        }
-        mode.addEventListener('change', syncWeekly);
-        time.addEventListener('input', syncWeekly);
-        days.forEach(day => day.addEventListener('change', syncWeekly));
-
-        function toggleOptions() {
-            if (triggerTypeSelect.value === 'interval') {
-                intervalOptions.style.display = 'block';
-                cronOptions.style.display = 'none';
-            } else {
-                intervalOptions.style.display = 'none';
-                cronOptions.style.display = 'block';
-            }
-            syncWeekly();
-        }
-
-        triggerTypeSelect.addEventListener('change', toggleOptions);
-        toggleOptions(); // Initial call
+        SchedulerSchedule.init();
         const run = document.getElementById('scheduler-run-now');
         const message = document.getElementById('scheduler-run-message');
         run.addEventListener('click', async () => {

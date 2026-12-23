@@ -1,0 +1,35 @@
+.scheduler-days,
+.scheduler-times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.scheduler-days .btn { min-width: 3rem; }
+.scheduler-days .btn-check:checked + .btn {
+    color: #a83e24;
+    border-color: #fa603e;
+    background-color: rgba(250, 96, 62, 0.12);
+}
+
+[data-theme="dark"] .scheduler-days .btn-check:checked + .btn { color: #ff9b84; }
+.scheduler-time { flex: 0 1 9.5rem; }
+.scheduler-time .form-control { min-width: 0; }
+
+.scheduler-service {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    color: #6c757d;
+}
+
+.scheduler-service__dot {
+    flex: 0 0 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background-color: #dc3545;
+}
+
+.scheduler-service__dot.is-running { background-color: #42b883; }
+[data-theme="dark"] .scheduler-service { color: #adb5bd; }
