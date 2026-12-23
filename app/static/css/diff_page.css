@@ -314,6 +314,24 @@
 .cfg-timeline__open { color: inherit; }
 .cfg-timeline__comparison { margin-top: 0.35rem; }
 .cfg-timeline__status[data-state="error"] { color: #dc3545; }
+
+.cfg-timeline__status[data-state="ready"] {
+    display: inline-flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.diff-stat {
+    padding: 0.2rem 0.55rem;
+    border-radius: 0.35rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.diff-stat--added { background: #d1e7dd; color: #0f5132; }
+.diff-stat--removed { background: #f8d7da; color: #842029; }
+[data-theme="dark"] .diff-stat--added { background: #0a3622; color: #a3e0b5; }
+[data-theme="dark"] .diff-stat--removed { background: #58151c; color: #f1aeb5; }
 .cfg-timeline__open[hidden],
 .cfg-timeline__scrub[hidden] { display: none; }
 .cfg-timeline__scroller { cursor: grab; }

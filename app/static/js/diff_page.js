@@ -644,9 +644,17 @@
                     if (el.status) {
                         const changes = changeCounts(diff.opcodes);
                         el.status.dataset.state = "ready";
-                        el.status.textContent = changes.added || changes.removed
-                            ? "+" + changes.added + " added · −" + changes.removed + " removed"
-                            : "No changes";
+                        el.status.replaceChildren();
+                        if (changes.added || changes.removed) {
+                            for (const [kind, label] of [["added", "+" + changes.added + " added"], ["removed", "−" + changes.removed + " removed"]]) {
+                                const count = document.createElement("span");
+                                count.className = "diff-stat diff-stat--" + kind;
+                                count.textContent = label;
+                                el.status.appendChild(count);
+                            }
+                        } else {
+                            el.status.textContent = "No changes";
+                        }
                     }
                     state.opcodes = refineOpcodes(diff.opcodes);
                     state.blockContext = resolveBlockContext();
