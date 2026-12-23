@@ -7,6 +7,11 @@ os.environ["FLASK_ENV"] = "testing"
 
 
 class TestRunBackup(unittest.TestCase):
+    def setUp(self):
+        self.begin_run = patch("backuper.begin_backup_run", return_value=1).start()
+        self.finish_run = patch("backuper.finish_backup_run").start()
+        self.addCleanup(patch.stopall)
+
     @patch("backuper.drivers.nornir_driver_sql")
     @patch("backuper.print_result")
     @patch("backuper.send_backup_report_email")
@@ -44,6 +49,7 @@ class TestRunBackup(unittest.TestCase):
         kwargs = mock_send_email.call_args.kwargs
         self.assertEqual(len(kwargs["changed"]), 1)
         self.assertEqual(len(kwargs["failed"]), 0)
+        self.finish_run.assert_called_once_with(1, "completed", 1, 0)
 
     @patch("backuper.drivers.nornir_driver_sql")
     @patch("backuper.print_result")
@@ -77,9 +83,18 @@ class TestRunBackup(unittest.TestCase):
         self.assertEqual(len(kwargs["failed"]), 1)
         self.assertIn("Connection error", kwargs["failed"][0]["error"])
         self.assertNotIn("Traceback", kwargs["failed"][0]["error"])
+        self.finish_run.assert_called_once_with(1, "errors", 1, 1)
 
 
 class TestNotificationSelection(unittest.TestCase):
+    def setUp(self):
+        begin = patch("backuper.begin_backup_run", return_value=1)
+        finish = patch("backuper.finish_backup_run")
+        begin.start()
+        finish.start()
+        self.addCleanup(begin.stop)
+        self.addCleanup(finish.stop)
+
     @staticmethod
     def task(data):
         from types import SimpleNamespace

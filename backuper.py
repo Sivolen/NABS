@@ -10,6 +10,7 @@ from nornir_utils.plugins.functions import print_result
 from app import app, logger
 from app.modules.backup_service import backup_config_on_db, backup_task_data
 from app.modules.dbutils.db_users import get_notification_recipients
+from app.modules.dbutils.db_scheduler import begin_backup_run, finish_backup_run
 from app.modules.email_sender import send_backup_report_email
 from app.modules.helpers import Helpers
 from config import (
@@ -28,6 +29,10 @@ drivers = Helpers(conn_timeout=conn_timeout)
 
 def run_backup() -> None:
     """The main backup process: polling devices, collecting changes and errors, and sending a report."""
+    with app.app_context():
+        run_id = begin_backup_run()
+    status = "failed"
+    total = failed = None
     try:
         with drivers.nornir_driver_sql() as nr_driver:
             # Run backup on all devices
@@ -85,6 +90,9 @@ def run_backup() -> None:
                 len(skipped_devices),
                 len(failed_devices),
             )
+            total = total_devices
+            failed = len(failed_devices)
+            status = "errors" if failed else "completed"
 
             # Outputting results to the console (for debugging)
             print_result(result, vars=["stdout"])  # type: ignore
@@ -116,9 +124,14 @@ def run_backup() -> None:
                     logger.info("No changes or errors. The email is not sent.")
 
     except NornirExecutionError as e:
+        status = "failed"
         logger.error(f"Backup process failed: {e}")
     except Exception as e:
+        status = "failed"
         logger.error(f"Unexpected error: {e}")
+    finally:
+        with app.app_context():
+            finish_backup_run(run_id, status, total, failed)
 
 
 def main() -> None:

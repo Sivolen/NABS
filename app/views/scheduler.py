@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from config import SCHEDULER_TIMEZONE
+from zoneinfo import ZoneInfo
 
 from flask import (
     render_template,
@@ -30,6 +31,7 @@ from app.modules.dbutils.db_scheduler import (
     update_scheduler_settings,
     init_default_scheduler_settings,
     get_scheduler_next_run_time_from_db,
+    get_last_backup_run,
 )
 
 logger = logging.getLogger(__name__)
@@ -129,10 +131,21 @@ def scheduler_settings():
                     )
         except (ValueError, OverflowError):
             logger.warning("Cannot preview invalid scheduler settings")
+    last_run = get_last_backup_run()
+    if last_run:
+        for key in ("started_at", "finished_at"):
+            stamp = last_run[key]
+            if stamp:
+                last_run[key] = (
+                    stamp.replace(tzinfo=timezone.utc)
+                    .astimezone(ZoneInfo(SCHEDULER_TIMEZONE))
+                    .strftime("%Y-%m-%d %H:%M:%S")
+                )
     return render_template(
         "scheduler.html",
         settings=status,
         next_runs=next_runs,
+        last_run=last_run,
         scheduler_timezone=SCHEDULER_TIMEZONE,
         settings_menu_active=True,
         scheduler_menu_active=True,

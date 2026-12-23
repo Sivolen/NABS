@@ -494,6 +494,10 @@ pip3 install -r requirements.txt || pip install -r requirements.txt
 sudo ./Install_v2.sh --skip-nginx
 ```
   It applies existing Alembic revisions, creates missing application tables, and widens the saved password and custom driver command columns when needed. If an existing application table lacks a required column, the installer stops before restarting services and reports the table and columns. Apply a reviewed migration for that schema difference and rerun the installer. A plain `git pull` does not update the database or install the worker.
+  Starting with v2.11.0, the scheduler's last bulk backup result is stored in the new `backup_run` table. If updating without the installer, prepare the application schema before restarting the services:
+```bash
+sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py --all
+```
 * After upgrading an already running restore worker, restart `nabs-restore-worker` once its queue is idle to enable the new progress indicator. `Delayed` means no recent queue progress and can appear during a long operation.
 * Check [config_example.py](config_example.py) for new features and copy them into your config.py
 * **If upgrading from a version before the `CREDENTIALS_ENCRYPTION_KEY` setting existed**: set it (see "Required secrets" above, must differ from `TOKEN`), back up your database, then run the one-time migration to re-encrypt saved device passwords:

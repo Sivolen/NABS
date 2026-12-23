@@ -1,6 +1,6 @@
 # app/modules/dbutils/db_scheduler.py
 from datetime import datetime, timezone
-from app.models import SchedulerSettings, db, SchedulerHeartbeat
+from app.models import SchedulerSettings, db, SchedulerHeartbeat, BackupRun
 from app import logger
 
 
@@ -87,4 +87,53 @@ def get_scheduler_next_run_time_from_db() -> datetime | None:
         return heartbeat.next_run_time if heartbeat else None
     except Exception as e:
         logger.error(f"Failed to get next_run_time from DB: {e}")
+        return None
+
+
+def begin_backup_run() -> int | None:
+    try:
+        run = BackupRun()
+        db.session.add(run)
+        db.session.flush()
+        run_id = run.id
+        db.session.commit()
+        return run_id
+    except Exception:
+        db.session.rollback()
+        logger.exception("Could not record bulk backup start")
+        return None
+
+
+def finish_backup_run(run_id, status, total, failed) -> None:
+    if run_id is None:
+        return
+    try:
+        run = db.session.get(BackupRun, run_id)
+        if run is None:
+            return
+        run.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        run.status = status
+        run.total = total
+        run.failed = failed
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("Could not record bulk backup result")
+
+
+def get_last_backup_run() -> dict | None:
+    try:
+        run = BackupRun.query.order_by(BackupRun.id.desc()).first()
+        if run is None:
+            return None
+        return {
+            "started_at": run.started_at,
+            "finished_at": run.finished_at,
+            "status": run.status,
+            "total": run.total,
+            "failed": run.failed,
+        }
+    except Exception:
+        db.session.rollback()
+        logger.exception("Could not read bulk backup history")
         return None

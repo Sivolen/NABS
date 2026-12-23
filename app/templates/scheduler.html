@@ -90,6 +90,18 @@
         {% else %}
         <p class="text-muted">No upcoming run reported by the scheduler.</p>
         {% endif %}
+        <h6 class="mt-3"><i class="bi bi-clock-history"></i> Last bulk backup</h6>
+        {% if last_run %}
+        {% set run_labels = {'running': 'Started; completion not recorded', 'completed': 'Completed', 'errors': 'Completed with device errors', 'failed': 'Failed'} %}
+        <div class="d-flex flex-wrap gap-3 mb-3 align-items-center">
+            <span class="badge {% if last_run.status == 'completed' %}text-bg-success{% elif last_run.status in ('failed', 'errors') %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ run_labels.get(last_run.status, last_run.status) }}</span>
+            <span>Started: {{ last_run.started_at }}</span>
+            {% if last_run.finished_at %}<span>Finished: {{ last_run.finished_at }}</span>{% endif %}
+            {% if last_run.total is not none %}<span>{{ last_run.total }} devices · {{ last_run.failed }} errors</span>{% endif %}
+        </div>
+        {% else %}
+        <p class="text-muted">No bulk backup result recorded yet.</p>
+        {% endif %}
         <button class="btn btn-outline-primary" type="button" id="scheduler-run-now" data-url="{{ url_for('run_backup_now') }}"><i class="bi bi-play-circle"></i> Run backup now</button>
         <span class="small ms-2" id="scheduler-run-message" role="status"></span>
     </div>
