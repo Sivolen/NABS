@@ -16,8 +16,7 @@ from app.modules.dbutils.db_credentials import (
     get_credentials,
 )
 from app.modules.dbutils.db_user_rights import is_group_allowed_for_user
-from app.modules.dbutils.db_drivers import get_all_drivers
-from app.modules.dbutils.db_drivers import get_driver_settings
+from app.modules.dbutils.db_drivers import get_all_drivers, get_driver_settings
 from app.modules.crypto import decrypt
 from app.modules.dbutils.db_utils import (
     delete_device,
@@ -83,9 +82,11 @@ def test_device_connection():
     existing = get_device_id(ipaddress=address)
     if existing and not can_access_device(session, existing[0]):
         return jsonify(error="Permission denied"), 403
-    if not _credentials_allowed(credentials_id):
-        return jsonify(error="Permission denied"), 403
     credentials = get_credentials(credentials_id)
+    if not credentials or not is_group_allowed_for_user(
+        credentials["credentials_user_group"], session
+    ):
+        return jsonify(error="Permission denied"), 403
     custom = platform.startswith("custom_")
     if custom:
         profile_id = parse_id(platform.removeprefix("custom_"))
@@ -132,7 +133,10 @@ def test_device_connection():
     finally:
         if connection is not None:
             try:
-                connection.disconnect() if custom else connection.close()
+                if custom:
+                    connection.disconnect()
+                else:
+                    connection.close()
             except Exception:
                 logger.warning("Could not close device connection test")
 

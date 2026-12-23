@@ -8,9 +8,12 @@ os.environ["FLASK_ENV"] = "testing"
 
 class TestRunBackup(unittest.TestCase):
     def setUp(self):
-        self.begin_run = patch("backuper.begin_backup_run", return_value=1).start()
-        self.finish_run = patch("backuper.finish_backup_run").start()
-        self.addCleanup(patch.stopall)
+        begin = patch("backuper.begin_backup_run", return_value=1)
+        finish = patch("backuper.finish_backup_run")
+        self.begin_run = begin.start()
+        self.finish_run = finish.start()
+        self.addCleanup(begin.stop)
+        self.addCleanup(finish.stop)
 
     @patch("backuper.drivers.nornir_driver_sql")
     @patch("backuper.print_result")

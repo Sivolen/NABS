@@ -24,6 +24,97 @@ from view_test_support import flashed, logged_in, make_test_app  # noqa: E402
 GROUP_LOOKUP = "app.modules.dbutils.db_users_permission.check_allowed_device"
 
 
+class TestDeviceConnectionGuards(unittest.TestCase):
+    endpoint = "/api/devices/test_connection"
+    settings = {
+        "address": "192.0.2.1",
+        "port": 22,
+        "platform": "ios",
+        "credentials_id": 5,
+    }
+
+    def setUp(self):
+        self.client = make_test_app(
+            [
+                (
+                    self.endpoint,
+                    "test_device_connection",
+                    devices_view.test_device_connection,
+                    ["POST"],
+                )
+            ]
+        ).test_client()
+
+    def test_regular_user_cannot_test_credentials(self):
+        logged_in(self.client, "user")
+        with patch("napalm.get_network_driver") as driver:
+            response = self.client.post(self.endpoint, json=self.settings)
+        self.assertEqual(response.status_code, 403)
+        driver.assert_not_called()
+
+    def test_denied_credentials_never_connect(self):
+        logged_in(self.client, "admin")
+        with patch("app.views.devices.get_device_id", return_value=None), patch(
+            "app.views.devices.get_credentials",
+            return_value={"credentials_user_group": 20},
+        ), patch(
+            "app.views.devices.is_group_allowed_for_user", return_value=False
+        ), patch(
+            "napalm.get_network_driver"
+        ) as driver:
+            response = self.client.post(self.endpoint, json=self.settings)
+        self.assertEqual(response.status_code, 403)
+        driver.assert_not_called()
+
+    def test_valid_napalm_profile_opens_and_closes_connection(self):
+        logged_in(self.client, "sadmin")
+        credentials = {
+            "credentials_username": "fixture",
+            "credentials_password": "encrypted",
+            "credentials_user_group": 10,
+        }
+        with patch("app.views.devices.get_device_id", return_value=None), patch(
+            "app.views.devices.is_group_allowed_for_user", return_value=True
+        ), patch("app.views.devices.get_credentials", return_value=credentials), patch(
+            "app.views.devices.decrypt", return_value="fixture-password"
+        ), patch(
+            "app.views.devices.db"
+        ), patch(
+            "napalm.get_network_driver"
+        ) as driver:
+            response = self.client.post(self.endpoint, json=self.settings)
+        self.assertEqual(response.json, {"status": "ok"})
+        connection = driver.return_value.return_value
+        connection.open.assert_called_once_with()
+        connection.close.assert_called_once_with()
+
+    def test_custom_driver_uses_its_netmiko_platform(self):
+        logged_in(self.client, "sadmin")
+        credentials = {
+            "credentials_username": "fixture",
+            "credentials_password": "encrypted",
+            "credentials_user_group": 10,
+        }
+        with patch("app.views.devices.get_device_id", return_value=None), patch(
+            "app.views.devices.is_group_allowed_for_user", return_value=True
+        ), patch("app.views.devices.get_credentials", return_value=credentials), patch(
+            "app.views.devices.get_driver_settings",
+            return_value={"drivers_platform": "huawei"},
+        ), patch(
+            "app.views.devices.decrypt", return_value="fixture-password"
+        ), patch(
+            "app.views.devices.db"
+        ), patch(
+            "netmiko.ConnectHandler"
+        ) as connect:
+            response = self.client.post(
+                self.endpoint, json={**self.settings, "platform": "custom_12"}
+            )
+        self.assertEqual(response.json, {"status": "ok"})
+        self.assertEqual(connect.call_args.kwargs["device_type"], "huawei")
+        connect.return_value.disconnect.assert_called_once_with()
+
+
 def own_device():  # the user's groups contain the device
     return patch(GROUP_LOOKUP, return_value=True)
 
