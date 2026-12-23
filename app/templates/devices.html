@@ -159,6 +159,10 @@
                             <label class="form-label">Port</label>
                             <input type="number" class="form-control" name="add_port" value="22" min="1" max="65535" required>
                         </div>
+                        <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary device-test-connection"><i class="bi bi-plug"></i> Test connection</button>
+                            <span class="device-connection-result small" role="status"></span>
+                        </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
                         <div class="col-md-8">
                             <label class="form-label">User Groups</label>
@@ -227,6 +231,10 @@
                             <input type="number" class="form-control" id="port" name="port" min="1" max="65535" required>
                             <div class="invalid-feedback">Enter a port from 1 to 65535.</div>
                         </div>
+                        <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary device-test-connection"><i class="bi bi-plug"></i> Test connection</button>
+                            <span class="device-connection-result small" role="status"></span>
+                        </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
                         <div class="col-md-8">
                             <label class="form-label">User Groups</label>
@@ -285,6 +293,54 @@
         </div>
     </div>
 </div>
+<script>
+  document.querySelectorAll('.device-test-connection').forEach(button => {
+      const form = button.closest('form');
+      const result = form.querySelector('.device-connection-result');
+      const fields = ['address', 'port', 'platform', 'credentials_id'].map((key, index) => {
+          const names = [['add_ipaddress', 'ipaddress'], ['add_port', 'port'], ['add_platform', 'platform'], ['add_credentials_profile', 'credentials_profile']][index];
+          return [key, form.elements[names[0]] || form.elements[names[1]]];
+      });
+      let sequence = 0;
+      function reset() {
+          sequence++;
+          button.disabled = false;
+          result.textContent = '';
+      }
+      fields.forEach(([, field]) => field.addEventListener('input', reset));
+      fields.forEach(([, field]) => field.addEventListener('change', reset));
+      form.closest('.modal').addEventListener('hidden.bs.modal', reset);
+      button.addEventListener('click', async () => {
+          if (fields.some(([, field]) => !field.value || !field.checkValidity())) {
+              result.className = 'device-connection-result small text-danger';
+              result.textContent = 'Complete the connection fields first.';
+              return;
+          }
+          const current = ++sequence;
+          button.disabled = true;
+          result.className = 'device-connection-result small text-muted';
+          result.textContent = 'Connecting…';
+          try {
+              const response = await fetch({{ url_for('test_device_connection')|tojson }}, {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.elements.csrf_token.value},
+                  body: JSON.stringify(Object.fromEntries(fields.map(([key, field]) => [key, field.value])))
+              });
+              const data = await response.json();
+              if (current !== sequence) return;
+              if (!response.ok || data.status !== 'ok') throw new Error(data.error || 'Connection failed');
+              result.className = 'device-connection-result small text-success';
+              result.textContent = 'Connected successfully.';
+          } catch (error) {
+              if (current !== sequence) return;
+              result.className = 'device-connection-result small text-danger';
+              result.textContent = error.message;
+          } finally {
+              if (current === sequence) button.disabled = false;
+          }
+      });
+  });
+</script>
 <script>
   (function() {
     "use strict";

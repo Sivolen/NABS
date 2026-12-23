@@ -17,6 +17,8 @@ from app.modules.dbutils.db_credentials import (
 )
 from app.modules.dbutils.db_user_rights import is_group_allowed_for_user
 from app.modules.dbutils.db_drivers import get_all_drivers
+from app.modules.dbutils.db_drivers import get_driver_settings
+from app.modules.crypto import decrypt
 from app.modules.dbutils.db_utils import (
     delete_device,
     get_device_row_state,
@@ -47,10 +49,92 @@ from app.modules.dbutils.db_users_permission import (
 )
 from app.modules.upload_config import process_uploaded_config
 from app.utils import check_ip
-from app import logger
+from app import app, db, logger
 from app.modules.auth.auth_users_ldap import check_auth
 
-from config import drivers
+from config import drivers, CREDENTIALS_ENCRYPTION_KEY, conn_timeout
+
+
+@app.route("/api/devices/test_connection", methods=["POST"])
+@check_auth
+def test_device_connection():
+    """Authenticate using the form's connection settings, without saving a backup."""
+    from napalm import get_network_driver
+    from netmiko import ConnectHandler
+
+    if not has_admin_role(session):
+        return jsonify(error="Permission denied"), 403
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(error="Invalid connection settings"), 400
+    address = data.get("address")
+    port = parse_id(data.get("port"))
+    credentials_id = parse_id(data.get("credentials_id"))
+    platform = data.get("platform")
+    if (
+        not isinstance(address, str)
+        or not check_ip(address)
+        or not port
+        or port > 65535
+        or not credentials_id
+        or not isinstance(platform, str)
+    ):
+        return jsonify(error="Enter valid connection settings"), 400
+    existing = get_device_id(ipaddress=address)
+    if existing and not can_access_device(session, existing[0]):
+        return jsonify(error="Permission denied"), 403
+    if not _credentials_allowed(credentials_id):
+        return jsonify(error="Permission denied"), 403
+    credentials = get_credentials(credentials_id)
+    custom = platform.startswith("custom_")
+    if custom:
+        profile_id = parse_id(platform.removeprefix("custom_"))
+        profile = get_driver_settings(profile_id) if profile_id else None
+        if not profile or not profile.get("drivers_platform"):
+            return jsonify(error="Invalid custom driver"), 400
+        platform = profile["drivers_platform"]
+    elif platform not in {driver["driver"] for driver in drivers}:
+        return jsonify(error="Invalid platform"), 400
+
+    connection = None
+    try:
+        password = decrypt(
+            credentials["credentials_password"], CREDENTIALS_ENCRYPTION_KEY
+        )
+        if password is None:
+            return jsonify(error="Credentials could not be decrypted"), 400
+        db.session.rollback()
+        timeout = min(15, conn_timeout)
+        if custom:
+            connection = ConnectHandler(
+                device_type=platform,
+                host=address,
+                port=port,
+                username=credentials["credentials_username"],
+                password=password,
+                conn_timeout=timeout,
+                auth_timeout=timeout,
+                banner_timeout=timeout,
+            )
+        else:
+            connection = get_network_driver(platform)(
+                hostname=address,
+                username=credentials["credentials_username"],
+                password=password,
+                timeout=timeout,
+                optional_args={"port": port, "conn_timeout": timeout},
+            )
+            connection.open()
+        return jsonify(status="ok")
+    except Exception as error:
+        logger.warning("Device connection test failed: %s", type(error).__name__)
+        return jsonify(error=f"Connection failed ({type(error).__name__})"), 400
+    finally:
+        if connection is not None:
+            try:
+                connection.disconnect() if custom else connection.close()
+            except Exception:
+                logger.warning("Could not close device connection test")
 
 
 def _refuse(action: str):
