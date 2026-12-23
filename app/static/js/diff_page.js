@@ -294,6 +294,7 @@
             abort: null,
             changeGroups: [],
             minimapRanges: [],
+            minimapTypes: [],
             minimapRowCount: 0,
             activeChange: -1,
             searchTimer: null,
@@ -629,6 +630,7 @@
             state.revealed.clear();
             state.changeGroups = [];
             state.minimapRanges = [];
+            state.minimapTypes = [];
             state.minimapRowCount = 0;
             state.activeChange = -1;
             updateChangeNav();
@@ -749,6 +751,10 @@
             state.minimapRanges = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")));
             state.minimapRowCount = rows.length;
             state.changeGroups = state.minimapRanges.map(([first, last]) => rows.slice(first, last + 1));
+            state.minimapTypes = state.changeGroups.map(group => ({
+                added: group.some(row => row.querySelector("td.insert, td.replace")),
+                removed: group.some(row => row.querySelector("td.delete, td.replace")),
+            }));
             if (state.activeChange >= state.changeGroups.length) state.activeChange = -1;
             highlightChange(state.activeChange, true);
             updateChangeNav();
@@ -776,10 +782,8 @@
             ctx.clearRect(0, 0, width, height);
             const scale = height / Math.max(1, state.minimapRowCount);
             state.minimapRanges.forEach(([first, last], index) => {
-                const group = state.changeGroups[index];
                 const active = index === state.activeChange;
-                const added = group.some(row => row.querySelector("td.insert, td.replace"));
-                const removed = group.some(row => row.querySelector("td.delete, td.replace"));
+                const {added, removed} = state.minimapTypes[index];
                 const top = first * scale;
                 const size = Math.max(3, (last - first + 1) * scale);
                 if (added) {

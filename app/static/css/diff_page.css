@@ -277,6 +277,10 @@
 
 /* small screens: bigger touch targets, the header wraps */
 @media (max-width: 576px) {
+    #search-table {
+        min-width: 8rem;
+    }
+
     .cfg-timeline {
         padding: 0.5rem;
     }

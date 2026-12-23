@@ -117,8 +117,8 @@
                     <div class="row g-3">
                         <h6 class="col-12 mb-0 text-muted"><i class="bi bi-hdd-network me-1"></i> Device information</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Device group *</label>
-                            <select class="form-select" name="device_group" required>
+                            <label class="form-label" for="add-device-group">Device group *</label>
+                            <select class="form-select" id="add-device-group" name="device_group" required>
                                 <option value="">Choose</option>
                                 {% for group in groups|reverse %}
                                 <option value="{{ group.devices_group_id }}">{{ group.group_name }}</option>
@@ -126,18 +126,18 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Hostname *</label>
-                            <input type="text" class="form-control" name="add_hostname" required>
+                            <label class="form-label" for="add-hostname">Hostname *</label>
+                            <input type="text" class="form-control" id="add-hostname" name="add_hostname" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">IP Address *</label>
-                            <input type="text" class="form-control" name="add_ipaddress" required pattern="[0-9]{1,3}(\.[0-9]{1,3}){3}" inputmode="decimal">
+                            <label class="form-label" for="add-ipaddress">IP Address *</label>
+                            <input type="text" class="form-control" id="add-ipaddress" name="add_ipaddress" required pattern="(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}" inputmode="decimal">
                             <div class="invalid-feedback">Enter a valid IPv4 address.</div>
                         </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-plug me-1"></i> Connection</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Platform *</label>
-                            <select class="selectpicker show-tick w-100" name="add_platform" data-live-search="true" required>
+                            <label class="form-label" for="add-platform">Platform *</label>
+                            <select class="selectpicker show-tick w-100" id="add-platform" name="add_platform" data-live-search="true" required>
                                 <optgroup label="Napalm Drivers">
                                     {% for driver in drivers %}<option value="{{ driver.driver }}">{{ driver.name }}</option>{% endfor %}
                                 </optgroup>
@@ -149,15 +149,16 @@
                             </select>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label">Credentials *</label>
-                            <select class="form-select" name="add_credentials_profile" required>
+                            <label class="form-label" for="add-credentials">Credentials *</label>
+                            <select class="form-select" id="add-credentials" name="add_credentials_profile" required>
                                     <option value="">Choose a profile</option>
                                 {% for cred in credentials_profiles %}<option value="{{ cred.credentials_id }}">{{ cred.credentials_name }}</option>{% endfor %}
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Port</label>
-                            <input type="number" class="form-control" name="add_port" value="22" min="1" max="65535" required>
+                            <label class="form-label" for="add-port">Port</label>
+                            <input type="number" class="form-control" id="add-port" name="add_port" value="22" min="1" max="65535" required>
+                            <div class="invalid-feedback">Enter a port from 1 to 65535.</div>
                         </div>
                         <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
                             <button type="button" class="btn btn-sm btn-outline-primary device-test-connection"><i class="bi bi-plug"></i> Test connection</button>
@@ -165,8 +166,8 @@
                         </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
                         <div class="col-md-8">
-                            <label class="form-label">User Groups</label>
-                            <select class="selectpicker w-100" name="add_user_groups" multiple data-live-search="true">
+                            <label class="form-label" for="add-user-groups">User Groups</label>
+                            <select class="selectpicker w-100" id="add-user-groups" name="add_user_groups" multiple data-live-search="true">
                                 {% for g in user_groups %}<option value="{{ g.user_group_id }}">{{ g.user_group_name }}</option>{% endfor %}
                             </select>
                         </div>
@@ -205,29 +206,29 @@
                     <div class="row g-3">
                         <h6 class="col-12 mb-0 text-muted"><i class="bi bi-hdd-network me-1"></i> Device information</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Group</label>
+                            <label class="form-label" for="device-group">Group</label>
                             <select class="form-select" id="device-group" name="device-group" required></select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Hostname</label>
+                            <label class="form-label" for="hostname">Hostname</label>
                             <input type="text" class="form-control" id="hostname" name="hostname" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">IP Address</label>
-                            <input type="text" class="form-control" id="ipaddress" name="ipaddress" required pattern="[0-9]{1,3}(\.[0-9]{1,3}){3}" inputmode="decimal">
+                            <label class="form-label" for="ipaddress">IP Address</label>
+                            <input type="text" class="form-control" id="ipaddress" name="ipaddress" required pattern="(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}" inputmode="decimal">
                             <div class="invalid-feedback">Enter a valid IPv4 address.</div>
                         </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-plug me-1"></i> Connection</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Platform</label>
+                            <label class="form-label" for="platform">Platform</label>
                             <select class="selectpicker w-100" id="platform" name="platform" data-live-search="true" required></select>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label">Credentials</label>
+                            <label class="form-label" for="credentials_profile">Credentials</label>
                             <select class="form-select" id="credentials_profile" name="credentials_profile" required></select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Port</label>
+                            <label class="form-label" for="port">Port</label>
                             <input type="number" class="form-control" id="port" name="port" min="1" max="65535" required>
                             <div class="invalid-feedback">Enter a port from 1 to 65535.</div>
                         </div>
@@ -237,13 +238,13 @@
                         </div>
                         <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
                         <div class="col-md-8">
-                            <label class="form-label">User Groups</label>
+                            <label class="form-label" for="user-group">User Groups</label>
                             <select class="selectpicker w-100" id="user-group" name="user-group" multiple data-live-search="true"></select>
                         </div>
                         <div class="col-md-12">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" id="flexSwitchCheckChecked" name="is_enabled_switch">
-                                <label class="form-check-label">Enabled</label>
+                                <label class="form-check-label" for="flexSwitchCheckChecked">Enabled</label>
                             </div>
                         </div>
                     </div>
@@ -304,7 +305,6 @@
       let sequence = 0;
       function reset() {
           sequence++;
-          button.disabled = false;
           result.textContent = '';
       }
       fields.forEach(([, field]) => field.addEventListener('input', reset));
@@ -336,7 +336,7 @@
               result.className = 'device-connection-result small text-danger';
               result.textContent = error.message;
           } finally {
-              if (current === sequence) button.disabled = false;
+              button.disabled = false;
           }
       });
   });

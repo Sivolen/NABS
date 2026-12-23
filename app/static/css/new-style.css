@@ -2241,3 +2241,63 @@ table.dataTable thead .sorting_desc::after {
         border-inline-start: 1px solid var(--dashboard-divider);
     }
 }
+
+/* Shared form controls and modal spacing. */
+.modal .form-label,
+.main-content form .form-label {
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+}
+
+.modal .modal-header,
+.modal .modal-footer {
+    padding: 0.75rem 1rem;
+    gap: 0.35rem;
+}
+
+.modal .modal-footer > * {
+    margin: 0;
+}
+
+.modal .modal-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.modal .modal-header .btn-close {
+    flex: 0 0 auto;
+}
+
+.modal .form-control:not(.form-control-sm):not(.form-control-lg),
+.modal .form-select:not(.form-select-sm):not(.form-select-lg),
+.modal .bootstrap-select > .dropdown-toggle {
+    min-height: 2.375rem;
+}
+
+.modal .bootstrap-select:has(select:invalid) > .dropdown-toggle:focus-visible,
+.modal .was-validated .bootstrap-select:has(select:invalid) > .dropdown-toggle {
+    border-color: #dc3545;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus-visible {
+    border-color: #fa603e;
+    box-shadow: 0 0 0 0.2rem rgba(250, 96, 62, 0.2);
+}
+
+[data-theme="dark"] .list-group-item:not(.active) {
+    --bs-list-group-bg: var(--bg-card, #1e1e1e);
+    --bs-list-group-color: var(--text-primary, #e0e0e0);
+    --bs-list-group-border-color: var(--border-color, #3a3f47);
+}
+
+[data-theme="dark"] input[type="time"] {
+    color-scheme: dark;
+}
+
+@media (max-width: 576px) {
+    .modal .modal-footer .btn {
+        white-space: normal;
+    }
+}
