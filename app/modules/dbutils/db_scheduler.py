@@ -56,7 +56,11 @@ def update_scheduler_heartbeat(
             db.session.add(heartbeat)
         heartbeat.last_seen = datetime.now(timezone.utc)
         heartbeat.status = status
-        heartbeat.next_run_time = next_run_time
+        heartbeat.next_run_time = (
+            next_run_time.astimezone(timezone.utc).replace(tzinfo=None)
+            if next_run_time is not None and next_run_time.tzinfo is not None
+            else next_run_time
+        )
         db.session.commit()
         return True
     except Exception as e:

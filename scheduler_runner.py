@@ -104,7 +104,9 @@ def load_job_config() -> Optional[Dict[str, Any]]:
             return {"trigger": "interval", "seconds": settings.interval_seconds}
 
         # No else – direct return
-        cron_trigger = CronTrigger.from_crontab(settings.cron_expression)
+        cron_trigger = CronTrigger.from_crontab(
+            settings.cron_expression, timezone=SCHEDULER_TIMEZONE
+        )
         return {"trigger": cron_trigger}
 
 

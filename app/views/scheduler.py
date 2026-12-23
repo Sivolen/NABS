@@ -3,6 +3,10 @@ Views for scheduler configuration and status API.
 """
 
 import logging
+from datetime import datetime, timezone
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.interval import IntervalTrigger
+from config import SCHEDULER_TIMEZONE
 
 from flask import (
     render_template,
@@ -25,6 +29,7 @@ from app.modules.scheduler_manager import (
 from app.modules.dbutils.db_scheduler import (
     update_scheduler_settings,
     init_default_scheduler_settings,
+    get_scheduler_next_run_time_from_db,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,11 +55,20 @@ def scheduler_settings():
     if request.method == "POST":
         is_enabled = "is_enabled" in request.form
         trigger_type = request.form.get("trigger_type", "interval")
-        interval_seconds = int(request.form.get("interval_seconds", 3600))
-        cron_expression = request.form.get("cron_expression", "0 2 * * *")
-
-        if trigger_type == "interval" and interval_seconds < 60:
-            flash("Interval must be at least 60 seconds.", "warning")
+        try:
+            interval_seconds = int(request.form.get("interval_seconds") or 3600)
+            cron_expression = request.form.get("cron_expression", "0 2 * * *").strip()
+            if trigger_type not in {"interval", "cron"}:
+                raise ValueError("Unknown trigger type")
+            if trigger_type == "cron":
+                CronTrigger.from_crontab(cron_expression, timezone=SCHEDULER_TIMEZONE)
+            if interval_seconds < 60 or interval_seconds > 2147483647:
+                raise ValueError("Invalid interval")
+        except (ValueError, OverflowError):
+            flash(
+                "Enter a valid schedule (interval of at least 60 seconds or a valid cron expression).",
+                "warning",
+            )
             return redirect(url_for("scheduler_settings"))
 
         success = update_scheduler_settings(
@@ -77,9 +91,49 @@ def scheduler_settings():
         return redirect(url_for("scheduler_settings"))
 
     status = get_scheduler_status()
+    next_runs = []
+    next_run = (
+        get_scheduler_next_run_time_from_db()
+        if status["is_enabled"] and status["scheduler_running"]
+        else None
+    )
+    if next_run:
+        try:
+            trigger = (
+                CronTrigger.from_crontab(
+                    status["cron_expression"], timezone=SCHEDULER_TIMEZONE
+                )
+                if status["trigger_type"] == "cron"
+                else IntervalTrigger(
+                    seconds=status["interval_seconds"], timezone=SCHEDULER_TIMEZONE
+                )
+            )
+            previous = (
+                next_run.replace(tzinfo=timezone.utc)
+                if next_run.tzinfo is None
+                else next_run
+            )
+            now = datetime.now(timezone.utc)
+            if previous >= now:
+                next_runs.append(
+                    previous.astimezone(trigger.timezone).strftime("%Y-%m-%d %H:%M:%S")
+                )
+                for _ in range(2):
+                    previous = trigger.get_next_fire_time(previous, previous)
+                    if previous is None:
+                        break
+                    next_runs.append(
+                        previous.astimezone(trigger.timezone).strftime(
+                            "%Y-%m-%d %H:%M:%S"
+                        )
+                    )
+        except (ValueError, OverflowError):
+            logger.warning("Cannot preview invalid scheduler settings")
     return render_template(
         "scheduler.html",
         settings=status,
+        next_runs=next_runs,
+        scheduler_timezone=SCHEDULER_TIMEZONE,
         settings_menu_active=True,
         scheduler_menu_active=True,
     )

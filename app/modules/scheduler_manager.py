@@ -100,6 +100,8 @@ def get_scheduler_next_run_time() -> dict:
         if enabled and running:
             next_run_db = get_scheduler_next_run_time_from_db()
             if next_run_db:
+                if next_run_db.tzinfo is None:
+                    next_run_db = next_run_db.replace(tzinfo=timezone.utc)
                 local_tz = datetime.now().astimezone().tzinfo
                 next_run = next_run_db.astimezone(local_tz).strftime(
                     "%Y-%m-%d %H:%M:%S"
