@@ -16,9 +16,9 @@ from app.modules.logger import setup_logging
 # instead of an ImportError
 CREDENTIALS_ENCRYPTION_KEY = getattr(_config, "CREDENTIALS_ENCRYPTION_KEY", "")
 
-__version__ = "2.11.0"
-__ui__ = "2.11.0"
-__version_date__ = "2026-12-23"
+__version__ = "2.11.1"
+__ui__ = "2.11.1"
+__version_date__ = "2026-12-24"
 __author__ = "Gridnev Anton"
 __description__ = "NABS"
 __license__ = "MIT"
