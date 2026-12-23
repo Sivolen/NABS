@@ -22,9 +22,12 @@
             <button class="btn btn-outline-secondary btn-sm js--show-replace" id="showContextBtn" type="button" aria-pressed="false">
                 <i class="bi bi-eye"></i> <span class="js--context-text">Show changed context</span>
             </button>
-            <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#ConfirmModal" title="Delete last config">
-                <i class="bi bi-trash-fill"></i> Delete last
-            </button>
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions" title="More actions"><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button class="dropdown-item text-danger" type="button" data-bs-toggle="modal" data-bs-target="#ConfirmModal"><i class="bi bi-trash"></i> Delete last config</button></li>
+                </ul>
+            </div>
         </div>
     </div>
     <div class="card-body">
