@@ -278,7 +278,7 @@
         const initialBaseline = versions.find(v => String(v.id) === requestedBaseline) || versions.find(v => String(v.id) === String(pageData.last_config_id));
         const state = {
             baseline: initialBaseline,
-            groups: groupByDay(pageData.versions ? versions.filter(v => v !== initialBaseline) : pageData.timestamps || []),
+            groups: groupByDay(pageData.versions ? versions : pageData.timestamps || []),
             dots: [], // dot buttons, newest first
             selected: null, // selected version key
             opcodes: null, // line-level opcodes for the selected version
@@ -346,13 +346,13 @@
             const total = state.groups.reduce(function (sum, g) {
                 return sum + g.items.length;
             }, 0);
-            if (root.bootstrap) state.dots.forEach(function (dot) {
+            if (root.bootstrap) el.track.querySelectorAll(".cfg-dot").forEach(function (dot) {
                 const tooltip = root.bootstrap.Tooltip.getInstance(dot);
                 if (tooltip) tooltip.dispose();
             });
             el.track.textContent = "";
             state.dots = [];
-            if (el.count) el.count.textContent = total ? "(" + (total + 1) + " versions)" : "";
+            if (el.count) el.count.textContent = total ? "(" + (pageData.versions ? total : total + 1) + " versions)" : "";
 
             if (!total) {
                 const empty = document.createElement("span");
@@ -391,7 +391,13 @@
                     dot.tabIndex = -1;
                     dot.dataset.ts = item.key;
                     dot.dataset.timestamp = item.ts;
-                    dot.dataset.tooltip = tooltipHtml(item, total + 1);
+                    const baseline = state.baseline && String(state.baseline.id) === item.key;
+                    dot.dataset.tooltip = tooltipHtml(item, pageData.versions ? total : total + 1) + (baseline ? "<br>Comparison baseline" : "");
+                    if (baseline) {
+                        dot.classList.add("is-baseline");
+                        dot.setAttribute("aria-disabled", "true");
+                        dot.setAttribute("aria-label", dot.getAttribute("aria-label") + " — comparison baseline");
+                    }
 
                     const mark = document.createElement("span");
                     mark.className = "cfg-dot__mark";
@@ -403,7 +409,7 @@
                         dot.appendChild(time);
                     }
                     points.appendChild(dot);
-                    state.dots.push(dot);
+                    if (!baseline) state.dots.push(dot);
                 });
                 dayNode.appendChild(points);
                 fragment.appendChild(dayNode);
@@ -464,7 +470,7 @@
             // Arrow keys / Home / End select a version and move focus.
             el.track.addEventListener("keydown", function (event) {
                 const current = event.target.closest(".cfg-dot");
-                if (!current) return;
+                if (!current || !state.dots.includes(current)) return;
                 const index = state.dots.indexOf(current);
                 let target = null;
                 if (event.key === "ArrowRight") target = state.dots[index + 1];
@@ -572,7 +578,7 @@
 
         // ---------------- loading & rendering ----------------
         function selectVersion(ts) {
-            if (!ts || (ts === state.selected && (state.opcodes !== null || el.timeline.hasAttribute("aria-busy")))) return;
+            if (!ts || dotIndex(ts) < 0 || (ts === state.selected && (state.opcodes !== null || el.timeline.hasAttribute("aria-busy")))) return;
             state.selected = ts;
             markActiveDot(ts);
             const dot = state.dots[dotIndex(ts)];
@@ -929,7 +935,6 @@
             el.compareWith.value = state.baseline.id;
             el.compareWith.addEventListener("change", function () {
                 state.baseline = versions.find(v => String(v.id) === el.compareWith.value);
-                state.groups = groupByDay(versions.filter(v => v !== state.baseline));
                 const selected = state.selected;
                 state.selected = null;
                 renderTimeline();
