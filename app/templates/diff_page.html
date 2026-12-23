@@ -54,7 +54,6 @@
             </div>
             <div class="cfg-timeline__comparison">
                 <span class="cfg-timeline__legend"><span class="cfg-legend-dot"></span> Selected <span class="cfg-legend-dot is-baseline"></span> Compare with</span>
-                <span id="timeline-status" class="cfg-timeline__status" role="status" aria-live="polite"></span>
                 <a id="timeline-view" class="cfg-timeline__open" hidden>Open selected <i class="bi bi-box-arrow-up-right"></i></a>
             </div>
         </section>
@@ -65,8 +64,8 @@
         <textarea id="lastConfig" style="display: none;"></textarea>
 
         <!-- Search -->
-        <div class="mb-3">
-            <div class="input-group">
+        <div class="diff-toolbar mb-3">
+            <div class="input-group diff-toolbar__search">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
                 <span class="input-group-text" id="diff-search-count" aria-live="polite">0 matches</span>
@@ -74,6 +73,7 @@
                 <button type="button" class="btn btn-outline-secondary" id="diff-search-next" title="Next matching row" aria-label="Next matching row" disabled><i class="bi bi-chevron-down"></i></button>
                 <button type="button" class="btn btn-outline-secondary" id="diff-search-clear" title="Clear search" aria-label="Clear search"><i class="bi bi-x-lg"></i></button>
             </div>
+            <span id="timeline-status" class="diff-summary" role="status" aria-live="polite"></span>
         </div>
 
         <!-- Diff table -->
