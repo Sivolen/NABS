@@ -10,6 +10,7 @@ nor an application update of a built-in one changes a job that already exists.
 import hashlib
 import logging
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional, Protocol
 
@@ -79,6 +80,11 @@ class BuiltinProfileProvider:
 
     def keys(self) -> List[str]:
         return sorted(self._profiles)
+
+
+@lru_cache(maxsize=1)
+def get_builtin_provider() -> BuiltinProfileProvider:
+    return BuiltinProfileProvider()
 
 
 class CompositeProfileProvider:

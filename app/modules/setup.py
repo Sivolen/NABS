@@ -67,7 +67,7 @@ def ensure_default_admin() -> None:
         app.logger.info("User created successfully.")
         print("\n" + "=" * 60)
         print("Default admin user created.")
-        print(f"Email: admin@admin.local")
+        print("Email: admin@admin.local")
         print(f"Password: {password}")
         print("Please change the password after first login!")
         print("=" * 60 + "\n")

@@ -17,7 +17,6 @@ from app.modules.restore.profiles import BuiltinProfileProvider  # noqa: E402
 from huawei_sim import (  # noqa: E402
     CE_VERSION,
     S_RUNNING,
-    S_VERSION,
     SDevice,
     make_factory,
     make_sftp,
@@ -490,7 +489,6 @@ class TestEngineWithS(EngineCase):
         device = SDevice()
         env = self.build(device)
         env.to_queued()
-        original = device.do_reboot
 
         def lazy_reboot():  # boots, but ignores the next-startup file (stays on the old config)
             device.reboot_count += 1

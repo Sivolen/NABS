@@ -89,7 +89,7 @@ def get_driver_settings(custom_drivers_id: int) -> dict or None:
     """
     if not isinstance(custom_drivers_id, int) or custom_drivers_id is None:
         logger.info(
-            f"Getting driver settings error, custom_drivers_id must be an integer"
+            "Getting driver settings error, custom_drivers_id must be an integer"
         )
         return None
     try:
@@ -109,7 +109,7 @@ def get_driver_settings(custom_drivers_id: int) -> dict or None:
         parameters = {"custom_drivers_id": custom_drivers_id}
         driver_data = db.session.execute(slq_request, parameters).fetchall()[0]
         if not driver_data:
-            logger.info(f"Getting driver settings error, check your db settings")
+            logger.info("Getting driver settings error, check your db settings")
             return None
         return {
             "custom_drivers_id": driver_data[0] if driver_data[0] else None,
@@ -147,7 +147,7 @@ def update_driver(
     """
     if not isinstance(custom_drivers_id, int) or custom_drivers_id is None:
         logger.info(
-            f"Update driver settings error, custom_drivers_id must be an integer"
+            "Update driver settings error, custom_drivers_id must be an integer"
         )
         return None
     try:
@@ -187,7 +187,7 @@ def delete_custom_driver(custom_driver_id: int) -> bool:
     """
     if not isinstance(custom_driver_id, int) or custom_driver_id is None:
         logger.info(
-            f"Deleting driver settings error, custom_driver_id must be an integer"
+            "Deleting driver settings error, custom_driver_id must be an integer"
         )
         return False
     try:

@@ -134,7 +134,6 @@ class TestDevicesPageGuards(unittest.TestCase):
         self.add = patch("app.views.devices.add_device").start()
         self.update = patch("app.views.devices.update_device").start()
         self.delete = patch("app.views.devices.delete_device").start()
-        self.switch = patch("app.views.devices.update_driver_switch_status").start()
         self.profile = patch("app.views.devices.get_credentials").start()
         self.group_ok = patch("app.views.devices.is_group_allowed_for_user").start()
         self.profile.return_value = {"credentials_user_group": 10}
@@ -142,7 +141,7 @@ class TestDevicesPageGuards(unittest.TestCase):
         self.addCleanup(patch.stopall)
 
     def assert_nothing_changed(self):
-        for mock in (self.add, self.update, self.delete, self.switch):
+        for mock in (self.add, self.update, self.delete):
             mock.assert_not_called()
 
     ADD = {
@@ -226,6 +225,22 @@ class TestDevicesPageGuards(unittest.TestCase):
         with own_device():
             self.client.post("/devices", data=self.EDIT)
         self.assert_nothing_changed()
+
+    def test_invalid_edit_form_is_refused_without_database_write(self):
+        logged_in(self.client, "admin", [10])
+        with own_device():
+            for field, value in (
+                ("port", "65536"),
+                ("device-group", "bad"),
+                ("validation_profile", "-1"),
+                ("user-group", "bad"),
+            ):
+                with self.subTest(field=field):
+                    response = self.client.post(
+                        "/devices", data={**self.EDIT, field: value}
+                    )
+                    self.assertEqual(response.status_code, 302)
+                    self.assert_nothing_changed()
 
     # ---- add
     def test_plain_user_cannot_add_a_device(self):

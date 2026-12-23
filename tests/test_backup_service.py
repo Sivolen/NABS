@@ -252,6 +252,6 @@ class TestSchedulerEntryPoint(unittest.TestCase):
     def test_scheduled_backup_calls_the_bulk_entry_point(self):
         with patch("logging.FileHandler", return_value=logging.NullHandler()):
             runner = importlib.import_module("scheduler_runner")
-        with patch.object(backuper, "run_backup") as run:
+        with patch.object(runner.bulk_backup, "run_backup") as run:
             runner.scheduled_backup()
         run.assert_called_once_with()

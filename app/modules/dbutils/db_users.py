@@ -1,6 +1,6 @@
 # app/modules/dbutils/db_users.py
 from app.models import Users
-from app import db, logger
+from app import logger
 
 
 def get_notification_recipients() -> list:

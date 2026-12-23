@@ -20,12 +20,7 @@ from app.views import restore_config as restore_config_view  # noqa: E402
 from app.views import restore_jobs as view  # noqa: E402
 from restore_test_support import PRE, TARGET  # noqa: E402
 from test_restore_profile_service import Env as ProfileEnv  # noqa: E402
-from test_restore_service import (
-    ADMIN,
-    OTHER_GROUP_ADMIN,
-    PLAIN_USER,
-    ServiceEnv,
-)  # noqa: E402
+from test_restore_service import ServiceEnv  # noqa: E402
 from view_test_support import flashed, logged_in, make_test_app  # noqa: E402
 
 TEMPLATES = str(Path(__file__).resolve().parent.parent / "app" / "templates")

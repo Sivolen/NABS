@@ -1,24 +1,24 @@
 import os
 import unittest
 from unittest.mock import patch, MagicMock
-from backuper import run_backup
+from app.modules.bulk_backup import run_backup
 
 os.environ["FLASK_ENV"] = "testing"
 
 
 class TestRunBackup(unittest.TestCase):
     def setUp(self):
-        begin = patch("backuper.begin_backup_run", return_value=1)
-        finish = patch("backuper.finish_backup_run")
+        begin = patch("app.modules.bulk_backup.begin_backup_run", return_value=1)
+        finish = patch("app.modules.bulk_backup.finish_backup_run")
         self.begin_run = begin.start()
         self.finish_run = finish.start()
         self.addCleanup(begin.stop)
         self.addCleanup(finish.stop)
 
-    @patch("backuper.drivers.nornir_driver_sql")
-    @patch("backuper.print_result")
-    @patch("backuper.send_backup_report_email")
-    @patch("backuper.get_notification_recipients")
+    @patch("app.modules.bulk_backup.drivers.nornir_driver_sql")
+    @patch("app.modules.bulk_backup.print_result")
+    @patch("app.modules.bulk_backup.send_backup_report_email")
+    @patch("app.modules.bulk_backup.get_notification_recipients")
     def test_run_backup_with_changes(
         self, mock_recipients, mock_send_email, mock_print, mock_nr_driver
     ):
@@ -54,10 +54,10 @@ class TestRunBackup(unittest.TestCase):
         self.assertEqual(len(kwargs["failed"]), 0)
         self.finish_run.assert_called_once_with(1, "completed", 1, 0)
 
-    @patch("backuper.drivers.nornir_driver_sql")
-    @patch("backuper.print_result")
-    @patch("backuper.send_backup_report_email")
-    @patch("backuper.get_notification_recipients")
+    @patch("app.modules.bulk_backup.drivers.nornir_driver_sql")
+    @patch("app.modules.bulk_backup.print_result")
+    @patch("app.modules.bulk_backup.send_backup_report_email")
+    @patch("app.modules.bulk_backup.get_notification_recipients")
     def test_run_backup_with_errors(
         self, mock_recipients, mock_send_email, mock_print, mock_nr_driver
     ):
@@ -91,8 +91,8 @@ class TestRunBackup(unittest.TestCase):
 
 class TestNotificationSelection(unittest.TestCase):
     def setUp(self):
-        begin = patch("backuper.begin_backup_run", return_value=1)
-        finish = patch("backuper.finish_backup_run")
+        begin = patch("app.modules.bulk_backup.begin_backup_run", return_value=1)
+        finish = patch("app.modules.bulk_backup.finish_backup_run")
         begin.start()
         finish.start()
         self.addCleanup(begin.stop)
@@ -110,12 +110,13 @@ class TestNotificationSelection(unittest.TestCase):
         return TaskResult([SimpleNamespace(host=host, result=data)])
 
     def report(self, outcomes):
-        with patch("backuper.drivers.nornir_driver_sql") as inventory, patch(
-            "backuper.print_result"
+        with patch(
+            "app.modules.bulk_backup.drivers.nornir_driver_sql"
+        ) as inventory, patch("app.modules.bulk_backup.print_result"), patch(
+            "app.modules.bulk_backup.get_notification_recipients",
+            return_value=["test@example.com"],
         ), patch(
-            "backuper.get_notification_recipients", return_value=["test@example.com"]
-        ), patch(
-            "backuper.send_backup_report_email"
+            "app.modules.bulk_backup.send_backup_report_email"
         ) as send:
             inventory.return_value.__enter__.return_value.run.return_value = {
                 str(index): self.task(data) for index, data in enumerate(outcomes)

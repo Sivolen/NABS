@@ -1,7 +1,7 @@
 import os
 import unittest
 from unittest.mock import patch, MagicMock
-from app.modules.dbutils.db_drivers import add_driver, get_all_drivers
+from app.modules.dbutils.db_drivers import add_driver
 
 os.environ["FLASK_ENV"] = "testing"
 

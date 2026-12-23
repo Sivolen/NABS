@@ -44,7 +44,7 @@ def drivers():
             flash("Addition drivers profile Error", "warning")
             return redirect(url_for("drivers"))
 
-        flash(f"Drivers profile has been added", "success")
+        flash("Drivers profile has been added", "success")
         return redirect(url_for("drivers"))
     #
     if request.method == "POST" and request.form.get("edit_driver_btn"):
@@ -70,7 +70,7 @@ def drivers():
             flash("Driver profile update error", "warning")
             return redirect(url_for("drivers"))
 
-        flash(f"Driver profile update completed successfully", "success")
+        flash("Driver profile update completed successfully", "success")
         return redirect(url_for("drivers"))
     #
     if request.method == "POST" and request.form.get("del_driver_btn"):
@@ -83,7 +83,7 @@ def drivers():
             )
             return redirect(url_for("drivers"))
 
-        flash(f"Deleting command successful", "success")
+        flash("Deleting command successful", "success")
         return redirect(url_for("drivers"))
     #
     return render_template(

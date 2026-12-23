@@ -16,9 +16,11 @@ from typing import Optional, Dict, Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app import app, db
+from app.modules import bulk_backup
+from app.modules.dbutils.db_cleanup import cleanup_old_configs
 from app.modules.dbutils.db_scheduler import update_scheduler_heartbeat
 from app.modules.db_pool import jobstore_engine_options
-from app.models import SchedulerHeartbeat
+from app.models import SchedulerHeartbeat, SchedulerSettings
 from config import SCHEDULER_TIMEZONE
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -56,9 +58,7 @@ def scheduled_backup() -> None:
     logger.info("=== scheduled_backup triggered ===")
     try:
         with app.app_context():
-            from backuper import run_backup
-
-            run_backup()
+            bulk_backup.run_backup()
     except Exception as e:
         logger.error(f"Backup failed: {e}", exc_info=True)
     logger.info("=== scheduled_backup finished ===")
@@ -74,8 +74,6 @@ def scheduled_config_cleanup() -> None:
     logger.info("=== scheduled_config_cleanup triggered ===")
     try:
         with app.app_context():
-            from app.modules.dbutils.db_cleanup import cleanup_old_configs
-
             cleanup_old_configs()
     except Exception as e:
         logger.error(f"Config cleanup failed: {e}", exc_info=True)
@@ -92,8 +90,6 @@ def load_job_config() -> Optional[Dict[str, Any]]:
         - For cron: {'trigger': CronTrigger instance}
         - None if scheduler is disabled or no settings found.
     """
-    from app.models import SchedulerSettings
-
     with app.app_context():
         settings = SchedulerSettings.query.first()
         if not settings or not settings.is_enabled:
@@ -269,8 +265,6 @@ def run_cleanup_now(dry_run: bool) -> int:
         python scheduler_runner.py --cleanup-now --dry-run   (only report)
         python scheduler_runner.py --cleanup-now             (really delete)
     """
-    from app.modules.dbutils.db_cleanup import cleanup_old_configs
-
     with app.app_context():
         stats = cleanup_old_configs(dry_run=dry_run)
     return 0 if stats is not None else 1

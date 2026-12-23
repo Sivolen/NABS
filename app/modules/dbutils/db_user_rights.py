@@ -3,7 +3,6 @@ from app import logger
 
 from flask import session, redirect, url_for, flash
 
-from app.modules.dbutils.db_users_permission import check_allowed_device
 from app.modules.access import can_access_device, parse_id
 
 

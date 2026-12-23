@@ -39,6 +39,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+import netmiko
+
 from app.modules.restore.compat import normalize_platform
 from app.modules.restore.adapters.base import (
     ActionResult,
@@ -255,9 +257,7 @@ class CiscoIosAdapter(RestoreAdapter):
     def _open(self, device: DeviceInfo, credentials: Credentials, timeout: int) -> Any:
         factory = self._factory
         if factory is None:
-            from netmiko import ConnectHandler  # lazy: only a real connection needs it
-
-            factory = ConnectHandler
+            factory = netmiko.ConnectHandler
         try:
             return factory(
                 # the custom driver's own type (e.g. cisco_ios_ssh) is what the backups of this
@@ -428,7 +428,7 @@ class CiscoIosAdapter(RestoreAdapter):
     def _upload(self, fs: str, name: str, text: str) -> None:
         transfer = self._transfer
         if transfer is None:
-            from netmiko import file_transfer as transfer  # lazy
+            transfer = netmiko.file_transfer
         fd, path = tempfile.mkstemp(prefix="nabs-restore-", suffix=".cfg")
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:

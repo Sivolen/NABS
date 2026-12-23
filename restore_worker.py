@@ -20,6 +20,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sqlalchemy import text
 
 from app import app, db
+import config
+from app.modules.restore.adapters import create_adapter
+from app.modules.restore.settings import unverified_adapters_enabled
+from app.modules.restore.db_store import DbConfigStore, DbDeviceProvider, DbJobStore
+from app.modules.restore.engine import RestoreEngine
+from app.modules.restore.worker import RestoreWorker
+from app.modules.restore.inspection import DbInspectionStore, InspectionWorker
+from app.modules.restore.worker_health import WorkerHeartbeat
 
 log_dir = Path("logs")
 log_dir.mkdir(exist_ok=True)
@@ -57,18 +65,7 @@ def main() -> int:
         help="Read software information only; never execute restore jobs",
     )
     args = parser.parse_args()
-    from app.modules.restore.adapters import create_adapter
-    from app.modules.restore.settings import unverified_adapters_enabled
-
-    try:
-        from config import clear_patterns
-    except ImportError:
-        clear_patterns = []
-    from app.modules.restore.db_store import DbConfigStore, DbDeviceProvider, DbJobStore
-    from app.modules.restore.engine import RestoreEngine
-    from app.modules.restore.worker import RestoreWorker
-    from app.modules.restore.inspection import DbInspectionStore, InspectionWorker
-    from app.modules.restore.worker_health import WorkerHeartbeat
+    clear_patterns = getattr(config, "clear_patterns", [])
 
     def adapter_factory(adapter_type):
         # the mock is never registered here; unverified adapters only when enabled

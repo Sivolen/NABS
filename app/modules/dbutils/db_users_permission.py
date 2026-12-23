@@ -129,7 +129,6 @@ def get_association_user_and_device(user_id: int, device_id: int):
 def convert_user_group_in_association_id(
     user_id: int, device_id: int, user_groups_list: list
 ) -> list:
-    print(user_groups_list)
     if (
         isinstance(device_id, int)
         and device_id is not None

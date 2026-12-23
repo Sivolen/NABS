@@ -17,6 +17,8 @@ import logging
 from datetime import datetime, timedelta
 from typing import Iterable, List, Optional, Tuple
 
+import config
+
 from app import db
 from app.models import Configs
 from app.modules.dbutils.db_restore_guard import get_restore_protected_config_ids
@@ -44,20 +46,17 @@ def get_retention_days() -> int:
     Falls back to 365 days if the option is missing (config.py created before
     this option appeared) or contains an invalid value.
     """
-    try:
-        from config import CONFIG_RETENTION_DAYS
-    except ImportError:
-        return DEFAULT_CONFIG_RETENTION_DAYS
+    value = getattr(config, "CONFIG_RETENTION_DAYS", DEFAULT_CONFIG_RETENTION_DAYS)
 
     try:
-        days = int(CONFIG_RETENTION_DAYS)
+        days = int(value)
     except (TypeError, ValueError):
         days = 0
 
     if days <= 0:
         cleanup_logger.warning(
             "Invalid CONFIG_RETENTION_DAYS value %r, using default %d days",
-            CONFIG_RETENTION_DAYS,
+            value,
             DEFAULT_CONFIG_RETENTION_DAYS,
         )
         return DEFAULT_CONFIG_RETENTION_DAYS

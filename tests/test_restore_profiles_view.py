@@ -1,7 +1,6 @@
 """Restore Engine, stage 6: the profile pages and JSON endpoints (real views, real template)."""
 
 import io
-import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,7 +11,7 @@ nabs_test_stubs.install_if_missing()
 
 from app.views import restore_profiles as view  # noqa: E402
 from restore_test_support import profile_yaml  # noqa: E402
-from test_restore_profile_service import ADMIN, SADMIN, Env, make_text  # noqa: E402
+from test_restore_profile_service import ADMIN, Env, make_text  # noqa: E402
 from view_test_support import flashed, logged_in, make_test_app  # noqa: E402
 
 TEMPLATES = str(Path(__file__).resolve().parent.parent / "app" / "templates")

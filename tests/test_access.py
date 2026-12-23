@@ -28,6 +28,10 @@ class TestParseId(unittest.TestCase):
         self.assertEqual(parse_id(" 42 "), 42)
         self.assertEqual(parse_id(2**31 - 1), 2**31 - 1)
 
+    def test_very_long_ids_are_handled_without_conversion_errors(self):
+        self.assertIsNone(parse_id("9" * 5000))
+        self.assertEqual(parse_id("0" * 5000 + "5"), 5)
+
     def test_invalid_ids(self):
         bad = [
             None,

@@ -40,10 +40,10 @@ def credentials():
     settings_menu_active: bool = True
 
     if request.method == "POST" and request.form.get("add_profile_btn"):
-        credentials_name = request.form.get(f"credentials_name")
-        credentials_username = request.form.get(f"credentials_username")
-        credentials_password = request.form.get(f"credentials_password")
-        credentials_user_group = request.form.get(f"add_user_groups")
+        credentials_name = request.form.get("credentials_name")
+        credentials_username = request.form.get("credentials_username")
+        credentials_password = request.form.get("credentials_password")
+        credentials_user_group = request.form.get("add_user_groups")
 
         if not credentials_user_group or not is_group_allowed_for_user(
             credentials_user_group, session
@@ -73,11 +73,11 @@ def credentials():
             flash("Added credentials profile Error", "warning")
             return redirect(url_for("credentials"))
 
-        flash(f"Credentials profile has been added", "success")
+        flash("Credentials profile has been added", "success")
         return redirect(url_for("credentials"))
     #
     if request.method == "POST" and request.form.get("del_profile_btn"):
-        credentials_id = int(request.form.get(f"del_profile_btn"))
+        credentials_id = int(request.form.get("del_profile_btn"))
 
         existing = get_credentials(credentials_id=credentials_id)
         if not existing or not is_group_allowed_for_user(
@@ -93,16 +93,16 @@ def credentials():
             flash("Deleting credentials profile Error", "warning")
             return redirect(url_for("credentials"))
 
-        flash(f"Credentials profile has been deleted", "success")
+        flash("Credentials profile has been deleted", "success")
         return redirect(url_for("credentials"))
     #
     if request.method == "POST" and request.form.get("edit_dbprofile_btn"):
         page_data = {
-            "credentials_id": int(request.form.get(f"edit_dbprofile_btn")),
-            "credentials_name": request.form.get(f"db_credentials_name"),
-            "credentials_username": request.form.get(f"db_credentials_username"),
-            "credentials_password": request.form.get(f"db_credentials_password"),
-            "credentials_user_group": request.form.get(f"db_user-group"),
+            "credentials_id": int(request.form.get("edit_dbprofile_btn")),
+            "credentials_name": request.form.get("db_credentials_name"),
+            "credentials_username": request.form.get("db_credentials_username"),
+            "credentials_password": request.form.get("db_credentials_password"),
+            "credentials_user_group": request.form.get("db_user-group"),
         }
 
         existing = get_credentials(credentials_id=page_data["credentials_id"])
@@ -136,7 +136,7 @@ def credentials():
             flash("Modify credentials profile Error", "warning")
             return redirect(url_for("credentials"))
 
-        flash(f"Credentials profile has been modified", "success")
+        flash("Credentials profile has been modified", "success")
         return redirect(url_for("credentials"))
 
     if request.method == "POST" and request.form.get("add_cred_associate"):
@@ -172,7 +172,7 @@ def credentials():
                 flash("Update associate Error", "warning")
                 return redirect(url_for("credentials"))
 
-        flash(f"Add association success", "success")
+        flash("Add association success", "success")
         return redirect(url_for("credentials"))
 
     associate_user_group = get_associate_user_group(user_id=session["user_id"])

@@ -149,12 +149,21 @@ def _yaml_error_issue(error: yaml.YAMLError) -> Issue:
     return Issue("error", "", "yaml_syntax", f"{problem}{where}")
 
 
-def _depth(value: Any, level: int = 1) -> int:
+def _too_deep(value: Any, level: int = 1) -> bool:
+    if level > MAX_YAML_DEPTH:
+        return True
     if isinstance(value, dict):
-        return max([level] + [_depth(v, level + 1) for v in value.values()])
+        return any(_too_deep(item, level + 1) for item in value.values())
     if isinstance(value, list):
-        return max([level] + [_depth(v, level + 1) for v in value])
-    return level
+        return any(_too_deep(item, level + 1) for item in value)
+    return False
+
+
+def _depth_error() -> ValidationResult:
+    return ValidationResult(
+        None,
+        [Issue("error", "", "too_deep", f"nesting deeper than {MAX_YAML_DEPTH}")],
+    )
 
 
 def parse_profile_yaml(text: Any, allow_builtin: bool = False) -> ValidationResult:
@@ -177,6 +186,7 @@ def parse_profile_yaml(text: Any, allow_builtin: bool = False) -> ValidationResu
         )
     try:
         # aliases/anchors are not needed by a profile and make "YAML bombs" possible
+        depth = 0
         for event in yaml.parse(text, Loader=yaml.SafeLoader):
             if isinstance(event, (yaml.AliasEvent,)) or getattr(event, "anchor", None):
                 return ValidationResult(
@@ -190,7 +200,17 @@ def parse_profile_yaml(text: Any, allow_builtin: bool = False) -> ValidationResu
                         )
                     ],
                 )
+            if isinstance(event, (yaml.MappingStartEvent, yaml.SequenceStartEvent)):
+                depth += 1
+                if depth > MAX_YAML_DEPTH:
+                    return _depth_error()
+            elif isinstance(event, (yaml.MappingEndEvent, yaml.SequenceEndEvent)):
+                depth -= 1
+            elif isinstance(event, yaml.ScalarEvent) and depth >= MAX_YAML_DEPTH:
+                return _depth_error()
         data = yaml.load(text, Loader=_StrictLoader)  # nosec B506: safe loader subclass
+    except RecursionError:
+        return _depth_error()
     except yaml.YAMLError as error:
         return ValidationResult(None, [_yaml_error_issue(error)])
     return validate_profile_data(data, allow_builtin=allow_builtin)
@@ -482,11 +502,8 @@ def _validate_step_order(ctx: _Ctx, steps: List[Step], flags: Dict[str, Any]) ->
 
 def validate_profile_data(data: Any, allow_builtin: bool = False) -> ValidationResult:
     ctx = _Ctx()
-    if _depth(data) > MAX_YAML_DEPTH:
-        return ValidationResult(
-            None,
-            [Issue("error", "", "too_deep", f"nesting deeper than {MAX_YAML_DEPTH}")],
-        )
+    if _too_deep(data):
+        return _depth_error()
     root = ctx.mapping(
         data,
         "",

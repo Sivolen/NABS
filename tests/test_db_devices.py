@@ -1,6 +1,6 @@
 import os
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 from app.modules.dbutils.db_devices import (
     get_device_id,
     get_devices_by_rights,

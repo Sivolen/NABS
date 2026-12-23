@@ -1,5 +1,9 @@
 import re
-from typing import List, Dict, Any
+from typing import Dict, Any
+
+from app.modules.validators import KNOWN_RULE_TYPES, validate_pattern_format
+
+__all__ = ["ValidationEngine", "KNOWN_RULE_TYPES", "validate_pattern_format"]
 
 
 def _normalize_whitespace(text: str) -> str:
@@ -11,63 +15,6 @@ def _normalize_whitespace(text: str) -> str:
     without the person having to hand-write a regex with \\s+ everywhere.
     """
     return re.sub(r"\s+", " ", text).strip()
-
-
-KNOWN_RULE_TYPES = (
-    "contains",
-    "not_contains",
-    "equals",
-    "starts_with",
-    "ends_with",
-    "regex",
-    "section_exists",
-    "section_contains",
-    "count",
-)
-
-
-def validate_pattern_format(rule_type: str, pattern: str):
-    """
-    Format-only check: is this pattern well-formed for this rule_type?
-    Doesn't check whether it would actually match anything - just whether
-    it's syntactically usable, so mistakes (missing second line, bad regex,
-    non-numeric count) get caught when the rule is saved, not the first
-    time it's ever run against a real device.
-
-    Returns an error message string, or None if the pattern looks fine.
-    """
-    if rule_type not in KNOWN_RULE_TYPES:
-        return f"Unknown rule type: {rule_type}"
-    if not pattern or not pattern.strip():
-        return "Pattern cannot be empty"
-
-    if rule_type == "regex":
-        try:
-            re.compile(pattern)
-        except re.error as e:
-            return f"Invalid regex: {e}"
-
-    elif rule_type == "section_contains":
-        parts = pattern.split("\n", 1)
-        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
-            return (
-                "section_contains needs two lines: the section header on "
-                "line 1, the required content on line 2 (and beyond)"
-            )
-
-    elif rule_type == "count":
-        parts = pattern.split("\n", 1)
-        if len(parts) != 2 or not parts[0].strip():
-            return (
-                "count needs two lines: the text to count on line 1, the "
-                "minimum number of occurrences on line 2"
-            )
-        try:
-            int(parts[1].strip())
-        except ValueError:
-            return "count's second line must be a whole number (minimum occurrences)"
-
-    return None
 
 
 class ValidationEngine:
@@ -85,69 +32,75 @@ class ValidationEngine:
         pattern = rule.get("pattern", "")
 
         try:
-            if rule_type == "contains":
-                result = _normalize_whitespace(pattern) in _normalize_whitespace(config)
-                msg = (
-                    f"Found pattern: {pattern}"
-                    if result
-                    else f"Pattern not found: {pattern}"
-                )
-            elif rule_type == "not_contains":
-                result = _normalize_whitespace(pattern) not in _normalize_whitespace(
-                    config
-                )
-                msg = (
-                    f"Pattern correctly absent: {pattern}"
-                    if result
-                    else f"Pattern found (should be absent): {pattern}"
-                )
-            elif rule_type == "equals":
-                lines = [l.strip() for l in config.splitlines()]
-                result = pattern.strip() in lines
-                msg = (
-                    "Matching config line found"
-                    if result
-                    else "No config line matches exactly"
-                )
-            elif rule_type == "starts_with":
-                lines = [l.strip() for l in config.splitlines()]
-                result = any(l.startswith(pattern) for l in lines)
-                msg = (
-                    "Matching config line found"
-                    if result
-                    else "No config line starts with pattern"
-                )
-            elif rule_type == "ends_with":
-                lines = [l.strip() for l in config.splitlines()]
-                result = any(l.endswith(pattern) for l in lines)
-                msg = (
-                    "Matching config line found"
-                    if result
-                    else "No config line ends with pattern"
-                )
-            elif rule_type == "regex":
-                try:
+            match rule_type:
+                case "contains":
+                    result = _normalize_whitespace(pattern) in _normalize_whitespace(
+                        config
+                    )
+                    msg = (
+                        f"Found pattern: {pattern}"
+                        if result
+                        else f"Pattern not found: {pattern}"
+                    )
+                case "not_contains":
+                    result = _normalize_whitespace(
+                        pattern
+                    ) not in _normalize_whitespace(config)
+                    msg = (
+                        f"Pattern correctly absent: {pattern}"
+                        if result
+                        else f"Pattern found (should be absent): {pattern}"
+                    )
+                case "equals":
+                    result = any(
+                        line.strip() == pattern.strip() for line in config.splitlines()
+                    )
+                    msg = (
+                        "Matching config line found"
+                        if result
+                        else "No config line matches exactly"
+                    )
+                case "starts_with":
+                    result = any(
+                        line.strip().startswith(pattern) for line in config.splitlines()
+                    )
+                    msg = (
+                        "Matching config line found"
+                        if result
+                        else "No config line starts with pattern"
+                    )
+                case "ends_with":
+                    result = any(
+                        line.strip().endswith(pattern) for line in config.splitlines()
+                    )
+                    msg = (
+                        "Matching config line found"
+                        if result
+                        else "No config line ends with pattern"
+                    )
+                case "regex":
                     result = bool(re.search(pattern, config, re.MULTILINE | re.DOTALL))
                     msg = (
                         f"Regex matched: {pattern}"
                         if result
                         else f"Regex not matched: {pattern}"
                     )
-                except re.error as e:
-                    return {"passed": False, "message": f"Invalid regex: {e}"}
-            elif rule_type == "section_exists":
-                result, msg = self._check_section_exists(config, pattern)
-            elif rule_type == "section_contains":
-                result, msg = self._check_section_contains(config, pattern)
-            elif rule_type == "count":
-                result, msg = self._check_count(config, pattern)
-            else:
-                return {"passed": False, "message": f"Unknown rule type: {rule_type}"}
-
+                case "section_exists":
+                    result, msg = self._check_section_exists(config, pattern)
+                case "section_contains":
+                    result, msg = self._check_section_contains(config, pattern)
+                case "count":
+                    result, msg = self._check_count(config, pattern)
+                case _:
+                    return {
+                        "passed": False,
+                        "message": f"Unknown rule type: {rule_type}",
+                    }
             return {"passed": result, "message": msg}
-
-        except Exception as e:
-            return {"passed": False, "message": f"Error evaluating rule: {str(e)}"}
+        except re.error as error:
+            return {"passed": False, "message": f"Invalid regex: {error}"}
+        except Exception as error:
+            return {"passed": False, "message": f"Error evaluating rule: {error}"}
 
     def _check_section_exists(self, config: str, header: str) -> tuple:
         """
@@ -177,12 +130,10 @@ class ValidationEngine:
         header = header.strip()
         content_normalized = _normalize_whitespace(content)
 
-        lines = config.splitlines()
         section_lines = []
-        found_header = False
 
         # Заголовки, которые начинают новую секцию
-        section_headers = [
+        section_headers = (
             "acl number",
             "interface",
             "ip access-list",
@@ -196,58 +147,22 @@ class ValidationEngine:
             "traffic classifier",
             "traffic behavior",
             "traffic policy",
-        ]
+        )
 
-        for i, line in enumerate(lines):
+        for line in config.splitlines():
             stripped = line.strip()
-
-            # Нашли заголовок секции
             if stripped == header:
-                found_header = True
                 section_lines = [line]
                 continue
-
-            if found_header:
-                # Пустые строки внутри секции сохраняем
-                if not stripped:
-                    section_lines.append(line)
-                    continue
-
-                # Проверяем, не началась ли новая секция
-                is_new_section = False
-                for sh in section_headers:
-                    if stripped.startswith(sh) and stripped != header:
-                        is_new_section = True
-                        break
-
-                # Если это новая секция - останавливаемся
-                if is_new_section:
-                    break
-
-                # Если строка имеет отступ - это часть секции
-                if line.startswith(" ") or line.startswith("	"):
-                    section_lines.append(line)
-                # Если строка начинается с rule/permit/deny (ACL) - часть секции
-                elif (
-                    stripped.startswith("rule")
-                    or stripped.startswith("permit")
-                    or stripped.startswith("deny")
-                ):
-                    section_lines.append(line)
-                # Если строка начинается с "description" (часто внутри ACL) - часть секции
-                elif stripped.startswith("description"):
-                    section_lines.append(line)
-                # Если строка без отступа, но не является новым заголовком
-                elif not line.startswith(" ") and not line.startswith("	"):
-                    # Для плоских конфигов (ACL) продолжаем собирать
-                    section_lines.append(line)
-                else:
-                    # Иначе - секция закончилась
-                    break
+            if not section_lines:
+                continue
+            if stripped.startswith(section_headers):
+                break
+            section_lines.append(line)
 
         section_text = "\n".join(section_lines)
         section_normalized = _normalize_whitespace(section_text)
-        found = content_normalized in section_normalized
+        found = bool(section_lines) and content_normalized in section_normalized
 
         return (
             found,

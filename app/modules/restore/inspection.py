@@ -5,12 +5,15 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+import netmiko
 from sqlalchemy.dialects.postgresql import insert
 
 from app import db
 from app.models import RestoreInspection
 from app.modules.backup_lock import device_backup_lock
 from app.modules.restore.adapters.base import device_identity
+from app.modules.restore.adapters.cisco_ios import parse_show_version
+from app.modules.restore.adapters.huawei_common import parse_display_version
 from app.modules.restore.compat import normalize_platform
 
 FACTS_TTL = timedelta(hours=24)
@@ -59,9 +62,7 @@ def inspect_platform(device, credentials, connection_factory=None):
     if not credentials or not credentials.username or not credentials.password:
         raise ValueError("No usable device credentials are assigned")
     if connection_factory is None:
-        from netmiko import ConnectHandler
-
-        connection_factory = ConnectHandler
+        connection_factory = netmiko.ConnectHandler
     device_type, command, parser = probe
     conn = connection_factory(
         device_type=device_type,
@@ -77,8 +78,6 @@ def inspect_platform(device, credentials, connection_factory=None):
     try:
         output = conn.send_command(command, read_timeout=30)
         if parser == "huawei":
-            from app.modules.restore.adapters.huawei_common import parse_display_version
-
             info = parse_display_version(output)
             if info is None or not (info.software or info.vrp_version):
                 raise ValueError("The device software could not be recognized")
@@ -88,8 +87,6 @@ def inspect_platform(device, credentials, connection_factory=None):
                 "os_generation": info.vrp_version,
                 "family": info.family,
             }
-        from app.modules.restore.adapters.cisco_ios import parse_show_version
-
         info = parse_show_version(output)
         version = info.version if info else None
         if info and info.family == "nxos" and not version:

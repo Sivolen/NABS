@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, List, Optional, Sequence, Tuple
 
+import netmiko
+
 from app.modules.restore.adapters.base import (
     AdapterConnectionError,
     AdapterError,
@@ -301,9 +303,7 @@ def open_connection(
     timeout: int,
 ) -> Any:
     if factory is None:
-        from netmiko import ConnectHandler  # lazy: only a real connection needs it
-
-        factory = ConnectHandler
+        factory = netmiko.ConnectHandler
     try:
         return factory(
             device_type=(

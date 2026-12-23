@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timezone, timedelta
-from app.modules.scheduler_manager import is_scheduler_running, get_scheduler_status
+from app.modules.scheduler_manager import is_scheduler_running
 from app.modules.dbutils.db_scheduler import (
     update_scheduler_heartbeat,
 )

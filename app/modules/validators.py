@@ -35,3 +35,60 @@ def encode_driver_commands(prepare, read_config):
     return json.dumps(
         {"prepare": commands, "read_config": read_config}, ensure_ascii=False
     )
+
+
+KNOWN_RULE_TYPES = (
+    "contains",
+    "not_contains",
+    "equals",
+    "starts_with",
+    "ends_with",
+    "regex",
+    "section_exists",
+    "section_contains",
+    "count",
+)
+
+
+def validate_pattern_format(rule_type: str, pattern: str):
+    """
+    Format-only check: is this pattern well-formed for this rule_type?
+    Doesn't check whether it would actually match anything - just whether
+    it's syntactically usable, so mistakes (missing second line, bad regex,
+    non-numeric count) get caught when the rule is saved, not the first
+    time it's ever run against a real device.
+
+    Returns an error message string, or None if the pattern looks fine.
+    """
+    if rule_type not in KNOWN_RULE_TYPES:
+        return f"Unknown rule type: {rule_type}"
+    if not pattern or not pattern.strip():
+        return "Pattern cannot be empty"
+
+    if rule_type == "regex":
+        try:
+            re.compile(pattern)
+        except re.error as e:
+            return f"Invalid regex: {e}"
+
+    elif rule_type == "section_contains":
+        parts = pattern.split("\n", 1)
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            return (
+                "section_contains needs two lines: the section header on "
+                "line 1, the required content on line 2 (and beyond)"
+            )
+
+    elif rule_type == "count":
+        parts = pattern.split("\n", 1)
+        if len(parts) != 2 or not parts[0].strip():
+            return (
+                "count needs two lines: the text to count on line 1, the "
+                "minimum number of occurrences on line 2"
+            )
+        try:
+            int(parts[1].strip())
+        except ValueError:
+            return "count's second line must be a whole number (minimum occurrences)"
+
+    return None

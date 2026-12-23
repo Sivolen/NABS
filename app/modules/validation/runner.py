@@ -1,12 +1,9 @@
 from datetime import datetime, timezone
 from app import db, logger
 from app.models import (
-    ValidationProfile,
-    ValidationRule,
     DeviceValidation,
     ValidationResult,
 )
-from app.modules.dbutils.db_devices import get_device_id
 from app.modules.dbutils.db_validation import (
     get_profile_for_device,
     get_profile_by_driver,

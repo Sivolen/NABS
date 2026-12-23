@@ -1,5 +1,8 @@
 import collections
 
+import napalm
+import netmiko
+
 from flask import (
     render_template,
     request,
@@ -28,7 +31,6 @@ from app.modules.dbutils.db_devices import (
     get_devices_by_rights,
     get_devices_env,
     get_device_id,
-    update_driver_switch_status,
 )
 from app.modules.dbutils.db_groups import (
     get_all_devices_group,
@@ -58,9 +60,6 @@ from config import drivers, CREDENTIALS_ENCRYPTION_KEY, conn_timeout
 @check_auth
 def test_device_connection():
     """Authenticate using the form's connection settings, without saving a backup."""
-    from napalm import get_network_driver
-    from netmiko import ConnectHandler
-
     if not has_admin_role(session):
         return jsonify(error="Permission denied"), 403
     data = request.get_json(silent=True) or {}
@@ -107,7 +106,7 @@ def test_device_connection():
         db.session.rollback()
         timeout = min(15, conn_timeout)
         if custom:
-            connection = ConnectHandler(
+            connection = netmiko.ConnectHandler(
                 device_type=platform,
                 host=address,
                 port=port,
@@ -118,7 +117,7 @@ def test_device_connection():
                 banner_timeout=timeout,
             )
         else:
-            connection = get_network_driver(platform)(
+            connection = napalm.get_network_driver(platform)(
                 hostname=address,
                 username=credentials["credentials_username"],
                 password=password,
@@ -158,259 +157,251 @@ def _credentials_allowed(credentials_id) -> bool:
     )
 
 
+def _add_device_from_form():
+    if not has_admin_role(session):
+        return _refuse("add a device")
+    user_groups = [parse_id(value) for value in request.form.getlist("add_user_groups")]
+    if None in user_groups:
+        flash("Choose valid user groups", "warning")
+        return redirect(url_for("devices"))
+    credentials_id = parse_id(request.form.get("add_credentials_profile"))
+    group_id = parse_id(request.form.get("device_group"))
+    ssh_port = parse_id(request.form.get("add_port"))
+    if credentials_id is None:
+        flash(
+            "Choose an available credentials profile before adding a device",
+            "warning",
+        )
+        return redirect(url_for("devices"))
+    if group_id is None or ssh_port is None or ssh_port > 65535:
+        flash("Choose a device group and enter an SSH port from 1 to 65535", "warning")
+        return redirect(url_for("devices"))
+    page_data = {
+        "group_id": group_id,
+        "hostname": request.form.get("add_hostname"),
+        "ipaddress": request.form.get("add_ipaddress"),
+        "connection_driver": request.form.get("add_platform", ""),
+        "ssh_port": ssh_port,
+        "credentials_id": credentials_id,
+        "is_enabled": True if request.form.get("add_is_enabled_switch") else False,
+    }
+    if not _credentials_allowed(page_data["credentials_id"]):
+        return _refuse("use this credentials profile for a new device")
+    logger.info(f"User: {session['user']} add a new device {page_data['ipaddress']}")
+    driver = page_data["connection_driver"] or ""
+    page_data["custom_drivers_switch"] = driver.startswith("custom_")
+    if page_data["custom_drivers_switch"]:
+        profile_id = parse_id(driver.removeprefix("custom_"))
+        if profile_id is None:
+            flash("Choose a valid custom driver", "warning")
+            return redirect(url_for("devices"))
+        page_data["connection_driver"] = str(profile_id)
+    if (
+        not page_data["hostname"]
+        or not page_data["ipaddress"]
+        or not page_data["connection_driver"]
+        or not page_data["ssh_port"]
+    ):
+        flash("All fields must be filled", "warning")
+        return redirect(url_for("devices"))
+
+    if get_device_id(ipaddress=page_data["ipaddress"]):
+        logger.info(
+            f"User: {session['user']} tried to add a device:"
+            f" {page_data['ipaddress']} that is already in the database"
+        )
+        flash("The device is already in the database", "warning")
+        return redirect(url_for("devices"))
+
+    if not check_ip(page_data["ipaddress"]):
+        logger.info(
+            f"User: {session['user']} tried to add a device with the wrong ip"
+            f" address {page_data['ipaddress']}"
+        )
+        flash("The IP address is incorrect", "warning")
+        return redirect(url_for("devices"))
+    result = add_device(**page_data)
+    if not result:
+        logger.info(
+            f"Adding a new device {page_data['ipaddress']} by user"
+            f" {session['user']} ended with an error"
+        )
+        flash(
+            (
+                "There was an error when chiseling a new device"
+                f" {page_data['ipaddress']}"
+            ),
+            "danger",
+        )
+        return redirect(url_for("devices"))
+    if user_groups:
+        device_row = get_device_id(ipaddress=page_data["ipaddress"])
+        if not device_row:
+            flash("Device was added, but user groups could not be assigned", "warning")
+            return redirect(url_for("devices"))
+        device_id = device_row[0]
+        for group_id in user_groups:
+            group_result = create_associate_device_group(
+                device_id=int(device_id),
+                user_group_id=int(group_id),
+            )
+            if not group_result:
+                flash(
+                    "An error occurred while adding the user group",
+                    "danger",
+                )
+        return redirect(url_for("devices"))
+    logger.info(f"User: {session['user']} added a new device {page_data['ipaddress']}")
+    flash("The device has been added", "success")
+    return redirect(url_for("devices"))
+
+
+def _delete_device_from_form():
+    device_id = parse_id(request.form.get("del_device_btn"))
+    if (
+        device_id is None
+        or not has_admin_role(session)
+        or not can_access_device(session, device_id)
+    ):
+        return _refuse(f"delete device {request.form.get('del_device_btn')!r}")
+    logger.info(f"User: {session['user']} is trying to remove the device {device_id}")
+    result: bool = delete_device(device_id=device_id)
+
+    if not result:
+        logger.warning(f"Could not remove device {device_id}")
+        flash(f"An error occurred when deleting a device {device_id}", "danger")
+        return redirect(url_for("devices"))
+
+    logger.info(f"Device {device_id} removed")
+    flash("The device has been removed", "success")
+    return redirect(url_for("devices"))
+
+
+def _edit_device_from_form():
+    device_id = parse_id(request.form.get("edit_device_btn"))
+    if (
+        device_id is None
+        or not has_admin_role(session)
+        or not can_access_device(session, device_id)
+    ):
+        return _refuse(f"edit device {device_id}")
+    edit_user_group = [parse_id(value) for value in request.form.getlist("user-group")]
+    profile_value = request.form.get("validation_profile", "0")
+    validation_profile_id = 0 if profile_value == "0" else parse_id(profile_value)
+    group_id = parse_id(request.form.get("device-group"))
+    credentials_id = parse_id(request.form.get("credentials_profile"))
+    ssh_port = parse_id(request.form.get("port"))
+    if (
+        None in edit_user_group
+        or validation_profile_id is None
+        or group_id is None
+        or credentials_id is None
+        or ssh_port is None
+        or ssh_port > 65535
+    ):
+        flash(
+            "Choose valid device settings and enter an SSH port from 1 to 65535",
+            "warning",
+        )
+        return redirect(url_for("devices"))
+    if not _credentials_allowed(credentials_id):
+        return _refuse(f"edit device {device_id}")
+    page_data = {
+        "group_id": group_id,
+        "hostname": request.form.get("hostname"),
+        "device_id": device_id,
+        "new_ipaddress": request.form.get("ipaddress"),
+        "connection_driver": request.form.get("platform"),
+        "ssh_port": ssh_port,
+        "credentials_id": credentials_id,
+        "is_enabled": bool(request.form.get("is_enabled_switch")),
+        "validation_profile_id": validation_profile_id,
+    }
+    logger.info(
+        f"User: {session['user']} tries to edit the device"
+        f" {page_data['new_ipaddress']}"
+    )
+    driver = page_data["connection_driver"] or ""
+    page_data["custom_drivers_switch"] = driver.startswith("custom_")
+    if page_data["custom_drivers_switch"]:
+        profile_id = parse_id(driver.removeprefix("custom_"))
+        if profile_id is None:
+            flash("Choose a valid custom driver", "warning")
+            return redirect(url_for("devices"))
+        page_data["connection_driver"] = str(profile_id)
+    if (
+        not page_data["hostname"]
+        or not page_data["new_ipaddress"]
+        or not page_data["connection_driver"]
+        or not page_data["ssh_port"]
+    ):
+        flash("All fields must be filled", "warning")
+        return redirect(url_for("devices"))
+
+    if not check_ip(page_data["new_ipaddress"]):
+        logger.info(f"The new IP address is incorrect {page_data['new_ipaddress']}")
+        flash("The new IP address is incorrect", "warning")
+        return redirect(url_for("devices"))
+
+    # Update device data
+    result = update_device(**page_data)
+
+    if not result:
+        logger.info(f"Update device error {page_data['new_ipaddress']}")
+        flash("Update device error", "warning")
+        return redirect(url_for("devices"))
+
+    if not _update_device_groups(device_id, edit_user_group):
+        logger.warning(
+            "Device %s updated, but updating its user groups failed", device_id
+        )
+        flash("The device has been updated, but updating user groups failed", "warning")
+        return redirect(url_for("devices"))
+    logger.info("The device %s has been updated", page_data["new_ipaddress"])
+    flash("The device has been updated", "success")
+    return redirect(url_for("devices"))
+
+
+def _update_device_groups(device_id, user_groups):
+    old_ids = get_association_user_and_device(
+        user_id=session["user_id"], device_id=device_id
+    )
+    if old_ids is None:
+        return False
+    if user_groups:
+        selected_ids = convert_user_group_in_association_id(
+            user_id=session["user_id"],
+            device_id=device_id,
+            user_groups_list=user_groups,
+        )
+        if selected_ids is None:
+            return False
+        if collections.Counter(old_ids) == collections.Counter(selected_ids) and len(
+            user_groups
+        ) == len(old_ids):
+            return True
+    if old_ids and not delete_associate_by_list(associate_id=old_ids):
+        return False
+    results = [
+        create_associate_device_group(device_id=device_id, user_group_id=group)
+        for group in user_groups
+    ]
+    return all(results)
+
+
 @check_auth
 def devices():
-    """
-    This function render devices page
-    """
-    group_result: bool = True
+    """Render the device inventory or process a device form action."""
     devices_menu_active = True
     logger.info(f"User: {session['user']} opens the devices page")
 
-    # If there are post requests from the form, we start processing these requests [add, delete, change device].
-    if request.method == "POST" and request.form.get("add_device_btn"):
-        if not has_admin_role(session):
-            return _refuse("add a device")
-        user_groups: list = request.form.getlist("add_user_groups")
-        credentials_id = parse_id(request.form.get("add_credentials_profile"))
-        group_id = parse_id(request.form.get("device_group"))
-        ssh_port = parse_id(request.form.get("add_port"))
-        if credentials_id is None:
-            flash(
-                "Choose an available credentials profile before adding a device",
-                "warning",
-            )
-            return redirect(url_for("devices"))
-        if group_id is None or ssh_port is None or ssh_port > 65535:
-            flash(
-                "Choose a device group and enter an SSH port from 1 to 65535", "warning"
-            )
-            return redirect(url_for("devices"))
-        page_data = {
-            "group_id": group_id,
-            "hostname": request.form.get("add_hostname"),
-            "ipaddress": request.form.get("add_ipaddress"),
-            "connection_driver": request.form.get("add_platform", ""),
-            "ssh_port": ssh_port,
-            "credentials_id": credentials_id,
-            "is_enabled": True if request.form.get("add_is_enabled_switch") else False,
-        }
-        if not _credentials_allowed(page_data["credentials_id"]):
-            return _refuse("use this credentials profile for a new device")
-        logger.info(
-            f"User: {session['user']} add a new device {page_data['ipaddress']}"
-        )
-        driver = page_data["connection_driver"] or ""
-        page_data["custom_drivers_switch"] = driver.startswith("custom_")
-        if page_data["custom_drivers_switch"]:
-            profile_id = parse_id(driver.removeprefix("custom_"))
-            if profile_id is None:
-                flash("Choose a valid custom driver", "warning")
-                return redirect(url_for("devices"))
-            page_data["connection_driver"] = str(profile_id)
-        if (
-            not page_data["hostname"]
-            or not page_data["ipaddress"]
-            or not page_data["connection_driver"]
-            or not page_data["ssh_port"]
-        ):
-            flash("All fields must be filled", "warning")
-            return redirect(url_for("devices"))
-
-        if get_device_id(ipaddress=page_data["ipaddress"]):
-            logger.info(
-                f"User: {session['user']} tried to add a device:"
-                f" {page_data['ipaddress']} that is already in the database"
-            )
-            flash("The device is already in the database", "warning")
-            return redirect(url_for("devices"))
-
-        if not check_ip(page_data["ipaddress"]):
-            logger.info(
-                f"User: {session['user']} tried to add a device with the wrong ip"
-                f" address {page_data['ipaddress']}"
-            )
-            flash("The IP address is incorrect", "warning")
-            return redirect(url_for("devices"))
-        result = add_device(**page_data)
-        if not result:
-            logger.info(
-                f"Adding a new device {page_data['ipaddress']} by user"
-                f" {session['user']} ended with an error"
-            )
-            flash(
-                (
-                    "There was an error when chiseling a new device"
-                    f" {page_data['ipaddress']}"
-                ),
-                "danger",
-            )
-            return redirect(url_for("devices"))
-        device_id = get_device_id(ipaddress=page_data["ipaddress"])[0]
-        if result and user_groups != []:
-            for group_id in user_groups:
-                group_result = create_associate_device_group(
-                    device_id=int(device_id),
-                    user_group_id=int(group_id),
-                )
-                if not group_result:
-                    flash(
-                        "An error occurred while adding the user group",
-                        "danger",
-                    )
-            return redirect(url_for("devices"))
-        if result:
-            logger.info(
-                f"User: {session['user']} added a new device {page_data['ipaddress']}"
-            )
-            flash("The device has been added", "success")
-            return redirect(url_for("devices"))
-        #
-    # Delete a new device
-    if request.method == "POST" and request.form.get("del_device_btn"):
-        device_id = parse_id(request.form.get("del_device_btn"))
-        if (
-            device_id is None
-            or not has_admin_role(session)
-            or not can_access_device(session, device_id)
-        ):
-            return _refuse(f"delete device {request.form.get('del_device_btn')!r}")
-        logger.info(
-            f"User: {session['user']} is trying to remove the device 10 {device_id}"
-        )
-        result: bool = delete_device(device_id=device_id)
-
-        if not result:
-            logger.info(f"Device {device_id} removed")
-            flash(f"An error occurred when deleting a device {device_id}", "danger")
-            return redirect(url_for("devices"))
-
-        logger.info(f"Device {device_id} removed")
-        flash("The device has been removed", "success")
-        return redirect(url_for("devices"))
-
-    # Change the device
-    if request.method == "POST" and request.form.get("edit_device_btn"):
-        edit_user_group = request.form.getlist(f"user-group")
-        edit_user_group = list(map(int, edit_user_group))
-        page_data = {
-            "group_id": int(request.form.get(f"device-group")),
-            "hostname": request.form.get(f"hostname"),
-            "device_id": int(request.form.get(f"edit_device_btn")),
-            "new_ipaddress": request.form.get(f"ipaddress"),
-            "connection_driver": request.form.get(f"platform"),
-            "ssh_port": int(request.form.get(f"port")),
-            "credentials_id": int(request.form.get(f"credentials_profile")),
-            "is_enabled": True if request.form.get("is_enabled_switch") else False,
-            "validation_profile_id": int(request.form.get("validation_profile", 0)),
-        }
-        if (
-            not has_admin_role(session)
-            or not can_access_device(session, page_data["device_id"])
-            or not _credentials_allowed(page_data["credentials_id"])
-        ):
-            return _refuse(f"edit device {page_data['device_id']}")
-        logger.info(
-            f"User: {session['user']} tries to edit the device"
-            f" {page_data['new_ipaddress']}"
-        )
-        driver = page_data["connection_driver"] or ""
-        page_data["custom_drivers_switch"] = driver.startswith("custom_")
-        if page_data["custom_drivers_switch"]:
-            profile_id = parse_id(driver.removeprefix("custom_"))
-            if profile_id is None:
-                flash("Choose a valid custom driver", "warning")
-                return redirect(url_for("devices"))
-            page_data["connection_driver"] = str(profile_id)
-        if (
-            not page_data["hostname"]
-            or not page_data["new_ipaddress"]
-            or not page_data["connection_driver"]
-            or not page_data["ssh_port"]
-        ):
-            flash("All fields must be filled", "warning")
-            return redirect(url_for("devices"))
-
-        if not check_ip(page_data["new_ipaddress"]):
-            logger.info(f"The new IP address is incorrect {page_data['new_ipaddress']}")
-            flash("The new IP address is incorrect", "warning")
-            return redirect(url_for("devices"))
-
-        # Update device data
-        result = update_device(**page_data)
-
-        if not result:
-            logger.info(f"Update device error {page_data['new_ipaddress']}")
-            flash("Update device error", "warning")
-            return redirect(url_for("devices"))
-
-        if result and edit_user_group != []:
-            old_user_groups: list = get_association_user_and_device(
-                user_id=session["user_id"],
-                device_id=page_data["device_id"],
-            )
-            converted_groups_list: list = convert_user_group_in_association_id(
-                user_id=session["user_id"],
-                device_id=page_data["device_id"],
-                user_groups_list=edit_user_group,
-            )
-            if not collections.Counter(old_user_groups) == collections.Counter(
-                converted_groups_list
-            ) or not len(edit_user_group) == len(old_user_groups):
-                delete_associate_by_list(associate_id=old_user_groups)
-                for group in edit_user_group:
-                    group_result = create_associate_device_group(
-                        device_id=int(page_data["device_id"]),
-                        user_group_id=int(group),
-                    )
-                if not group_result:
-                    flash(
-                        (
-                            f"The {page_data['new_ipaddress']} device was updated, but"
-                            " an error occurred when updating user groups"
-                        ),
-                        "warning",
-                    )
-
-                    logger.debug(
-                        f"The {page_data['new_ipaddress']} device was updated, but an"
-                        " error occurred when updating user groups"
-                    )
-                    return redirect(url_for("devices"))
-
-            flash("The device has been updated", "success")
-            logger.info(f"The device {page_data['new_ipaddress']} has been updated ")
-            return redirect(url_for("devices"))
-        #
-        if result and edit_user_group == []:
-            old_user_groups: list = get_association_user_and_device(
-                user_id=session["user_id"],
-                device_id=page_data["device_id"],
-            )
-            if not old_user_groups:
-                logger.info(
-                    f"The device {page_data['new_ipaddress']} has been updated "
-                )
-                flash("The device has been updated", "success")
-                return redirect(url_for("devices"))
-
-            group_result: bool = delete_associate_by_list(associate_id=old_user_groups)
-            if not group_result:
-                logger.info(
-                    f"The device {page_data['new_ipaddress']} has been updated but an"
-                    " error occurred while deleting user groups"
-                )
-                flash(
-                    (
-                        f"The device {page_data['new_ipaddress']} has been updated but"
-                        " an error occurred while deleting user groups"
-                    ),
-                    "warning",
-                )
-
-            logger.info(f"The device {page_data['new_ipaddress']} has been updated ")
-            flash("The device has been updated", "success")
-            return redirect(url_for("devices"))
+    if request.method == "POST":
+        if request.form.get("add_device_btn"):
+            return _add_device_from_form()
+        if request.form.get("del_device_btn"):
+            return _delete_device_from_form()
+        if request.form.get("edit_device_btn"):
+            return _edit_device_from_form()
 
     # Render template if get request
     if session["rights"] == "sadmin":

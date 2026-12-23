@@ -7,7 +7,6 @@ lives in ProfileService and is enforced there, on the server, on every call.
 """
 
 import re
-from functools import lru_cache
 
 from flask import (
     flash,
@@ -22,9 +21,11 @@ from flask import (
 
 from app import app, logger
 from app.modules.auth.auth_users_ldap import check_auth
+from app.modules.dbutils import db_devices
+from app.modules.restore import db_store
 from app.modules.restore.profile_service import ProfileService
 from app.modules.restore.families import identify_family
-from app.modules.restore.profiles import SOURCES, BuiltinProfileProvider
+from app.modules.restore.profiles import SOURCES, get_builtin_provider
 from app.modules.restore.schema import MAX_YAML_BYTES
 from app.modules.restore.service import (
     CONFLICT,
@@ -38,26 +39,18 @@ STATUS = {FORBIDDEN: 403, NOT_FOUND: 404, INVALID: 400, CONFLICT: 409}
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_.-]")
 
 
-@lru_cache(maxsize=1)
-def _builtin_provider() -> BuiltinProfileProvider:
-    return BuiltinProfileProvider()
-
-
 def _profile_service() -> ProfileService:
     """One service per request; the tests replace this function."""
-    from app.modules.restore.db_store import DbDeviceProvider, DbProfileRepo
-
-    return ProfileService(_builtin_provider(), DbProfileRepo(), DbDeviceProvider())
+    return ProfileService(
+        get_builtin_provider(), db_store.DbProfileRepo(), db_store.DbDeviceProvider()
+    )
 
 
 def _devices_for_user():
     """The user's devices, each with its platform (for custom-driver devices the
     connection_driver column holds a driver id, which says nothing to a person)."""
-    from app.modules.dbutils.db_devices import get_devices_by_rights
-    from app.modules.restore.db_store import device_platforms
-
-    devices = get_devices_by_rights(user_id=session.get("user_id")) or []
-    platforms = device_platforms([d["device_id"] for d in devices])
+    devices = db_devices.get_devices_by_rights(user_id=session.get("user_id")) or []
+    platforms = db_store.device_platforms([d["device_id"] for d in devices])
     rows = []
     for device in devices:
         platform = platforms.get(device["device_id"])

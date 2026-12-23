@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import yaml
 
-from app.modules.restore import states as st
 from app.modules.restore.adapters import base
 from app.modules.restore.adapters.mock import MockAdapter
 from app.modules.restore.engine import RestoreEngine

@@ -432,12 +432,17 @@ class TestRealPool(unittest.TestCase):
 
     def test_dispose_gives_a_fresh_pool(self):
         engine = self.make(pool_size=1, max_overflow=0)
+        old_pool = engine.pool
         with engine.connect() as connection:
             connection.execute(self.text("select 1"))
         engine.dispose(close=False)  # what post_fork does in a worker
-        with engine.connect() as connection:
-            self.assertEqual(connection.execute(self.text("select 1")).scalar(), 1)
-        engine.dispose()
+        try:
+            with engine.connect() as connection:
+                self.assertEqual(connection.execute(self.text("select 1")).scalar(), 1)
+        finally:
+            engine.dispose()
+            # This test does not fork: both pools still own connections in this process.
+            old_pool.dispose()
 
     def test_an_unreachable_database_is_an_error(self):
         from sqlalchemy import create_engine

@@ -4,12 +4,11 @@ from flask import (
     redirect,
     url_for,
     flash,
-    session,
     make_response,
     jsonify,
 )
 import json
-from app import app, logger
+from app import app
 from app.modules.dbutils.db_validation import (
     get_validation_profiles,
     get_profile_by_id,
@@ -56,6 +55,34 @@ def _driver_display_label(driver_vendor, custom_drivers_list, standard_drivers_l
     return driver_vendor
 
 
+def _save_rule_from_form(action):
+    creating = action == "add_rule"
+    target_id = request.form.get("profile_id" if creating else "rule_id", type=int)
+    rule_name = request.form.get("rule_name")
+    rule_type = request.form.get("rule_type")
+    if not target_id or not rule_name or not rule_type:
+        flash("Invalid rule data", "danger")
+        return
+    try:
+        order = int(request.form.get("order", 0))
+        save_rule = add_rule if creating else update_rule
+        save_rule(
+            target_id,
+            rule_name,
+            rule_type,
+            request.form.get("pattern", ""),
+            request.form.get("enabled") == "on",
+            order,
+        )
+    except ValueError as error:
+        flash(f"Invalid rule: {error}", "danger")
+        return
+    flash(
+        "Rule added successfully" if creating else "Rule updated successfully",
+        "success",
+    )
+
+
 @app.route("/validation_profiles/", methods=["POST", "GET"])
 @check_auth
 @check_user_role_redirect
@@ -100,39 +127,8 @@ def validation_profiles():
                 flash("Profile deleted successfully", "success")
             return redirect(url_for("validation_profiles", profile_id=None))
 
-        elif action == "add_rule":
-            pid = request.form.get("profile_id", type=int)
-            rule_name = request.form.get("rule_name")
-            rule_type = request.form.get("rule_type")
-            pattern = request.form.get("pattern", "")
-            enabled = request.form.get("enabled") == "on"
-            order = int(request.form.get("order", 0))
-
-            if pid and rule_name and rule_type:
-                try:
-                    add_rule(pid, rule_name, rule_type, pattern, enabled, order)
-                    flash("Rule added successfully", "success")
-                except ValueError as e:
-                    flash(f"Invalid rule: {str(e)}", "danger")
-            else:
-                flash("Invalid rule data", "danger")
-
-        elif action == "update_rule":
-            rule_id = request.form.get("rule_id", type=int)
-            rule_name = request.form.get("rule_name")
-            rule_type = request.form.get("rule_type")
-            pattern = request.form.get("pattern", "")
-            enabled = request.form.get("enabled") == "on"
-            order = int(request.form.get("order", 0))
-
-            if rule_id and rule_name and rule_type:
-                try:
-                    update_rule(rule_id, rule_name, rule_type, pattern, enabled, order)
-                    flash("Rule updated successfully", "success")
-                except ValueError as e:
-                    flash(f"Invalid rule: {str(e)}", "danger")
-            else:
-                flash("Invalid rule data", "danger")
+        elif action in ("add_rule", "update_rule"):
+            _save_rule_from_form(action)
 
         elif action == "delete_rule":
             rule_id = request.form.get("rule_id", type=int)

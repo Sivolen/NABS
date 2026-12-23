@@ -9,7 +9,6 @@ nabs_test_stubs.install_if_missing()
 from app.modules.access import can_access_device  # noqa: E402
 from app.modules.restore import states as st  # noqa: E402
 from app.modules.restore.adapters import base  # noqa: E402
-from app.modules.restore.adapters.mock import MockAdapter  # noqa: E402
 from app.modules.restore.profiles import ProfileText  # noqa: E402
 from app.modules.restore.service import (  # noqa: E402
     CONFLICT,

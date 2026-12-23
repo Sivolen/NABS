@@ -14,6 +14,7 @@ from typing import Set
 from sqlalchemy.exc import ProgrammingError
 
 from app import db
+from app.models import RestoreJob
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,6 @@ def get_restore_protected_config_ids() -> Set[int]:
     An installation that has not created the restore tables yet has none.
     Any other database error is raised: the callers then do NOT delete anything.
     """
-    from app.models import RestoreJob  # lazy: older installations may lack the table
-
     try:
         # Read status and diagnostics as well as both config ids. A plain status filter would
         # incorrectly release configs for a `failed` job that already touched the device.

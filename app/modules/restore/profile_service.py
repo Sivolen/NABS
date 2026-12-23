@@ -17,11 +17,11 @@ Every call checks the role (sadmin/admin) and, for devices, the access to each d
 import dataclasses
 import hashlib
 import logging
-import re
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from app.modules.access import can_access_device, parse_id
+from app.modules.restore import adapters
 from app.modules.restore.adapters import adapter_capabilities
 from app.modules.restore.compat import (
     COMPATIBLE,
@@ -125,11 +125,9 @@ class ProfileService:
         issues = check_adapter_capabilities(profile, self._capabilities())
         out = _issues(issues)
         if any(i.code == "adapter_not_implemented" for i in issues):
-            from app.modules.restore.adapters import adapter_classes
-
-            cls = adapter_classes(include_mock=False, include_unverified=True).get(
-                profile.adapter_type
-            )
+            cls = adapters.adapter_classes(
+                include_mock=False, include_unverified=True
+            ).get(profile.adapter_type)
             if cls is not None and not cls.verified:
                 out = [
                     {

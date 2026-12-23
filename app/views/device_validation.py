@@ -1,5 +1,5 @@
 from flask import render_template, request, jsonify, redirect, url_for, flash, session
-from app import app, logger, db
+from app import app, logger
 from app.modules.dbutils.db_validation import (
     get_device_validation_status,
     get_device_validation_history,
@@ -172,7 +172,7 @@ def api_validation_run(device_id):
         run_validation(
             device_id=device_id,
             config=config,
-            timestamp=datetime.utcnow().strftime("%Y-%m-%d %H:%M"),
+            timestamp=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
         )
 
         return jsonify({"success": True})

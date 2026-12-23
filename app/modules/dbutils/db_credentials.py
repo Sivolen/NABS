@@ -71,7 +71,7 @@ def del_credentials(credentials_id: int) -> bool:
         bool
     """
     if not isinstance(credentials_id, int) or credentials_id is None:
-        logger.info(f"Delete credentials error, credentials_id must be an integer")
+        logger.info("Delete credentials error, credentials_id must be an integer")
         return False
     try:
         Credentials.query.filter_by(id=int(credentials_id)).delete()
@@ -105,7 +105,7 @@ def update_credentials(
         bool
     """
     if not isinstance(credentials_id, int) or credentials_id is None:
-        logger.info(f"Update credentials error, credentials_id must be an integer")
+        logger.info("Update credentials error, credentials_id must be an integer")
         return None
     try:
         # Getting device data from db
@@ -168,7 +168,7 @@ def get_credentials(credentials_id: int) -> dict | None:
     This function return credentials
     """
     if not isinstance(credentials_id, int) or credentials_id is None:
-        logger.info(f"Getting credentials error, credentials_id must be an integer")
+        logger.info("Getting credentials error, credentials_id must be an integer")
         return None
     credentials = (
         Credentials.query.with_entities(
@@ -198,7 +198,7 @@ def get_allowed_credentials(user_id: int) -> list | None:
     This function needs to get allowed credentials for a user
     """
     if not isinstance(user_id, int) or user_id is None:
-        logger.info(f"Getting credentials error, user_id must be an integer")
+        logger.info("Getting credentials error, user_id must be an integer")
         return None
     try:
         slq_request = text(

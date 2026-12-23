@@ -23,7 +23,7 @@ import json
 import logging
 import secrets
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.modules.restore import states as st
@@ -191,8 +191,6 @@ class RestoreEngine:
         monotonic: Optional[Callable[[], float]] = None,
         confirmation_ttl: int = CONFIRMATION_TTL_SECONDS,
     ) -> None:
-        import time
-
         self.store = store
         self.configs = configs
         self.devices = devices

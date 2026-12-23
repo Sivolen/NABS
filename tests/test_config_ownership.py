@@ -7,7 +7,7 @@ Layer 2 - the views (the comparison page and the config page): authorization fir
 """
 
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import nabs_test_stubs
 

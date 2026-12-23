@@ -5,11 +5,11 @@ from app.models import (
     DeviceValidation,
     ValidationResult,
     Devices,
-    CustomDrivers,
 )
 from typing import List, Optional
 from datetime import datetime, timezone
 from sqlalchemy import func
+from app.modules.validators import validate_pattern_format
 
 
 def get_validation_profiles() -> List[ValidationProfile]:
@@ -117,8 +117,6 @@ def add_rule(
     order: int,
 ) -> ValidationRule:
     """Add a new rule to a profile with validation."""
-    from app.modules.validation.engine import validate_pattern_format
-
     # Валидация формата паттерна
     error = validate_pattern_format(rule_type, pattern)
     if error:
@@ -146,8 +144,6 @@ def update_rule(
     order: int,
 ) -> Optional[ValidationRule]:
     """Update an existing rule with validation."""
-    from app.modules.validation.engine import validate_pattern_format
-
     rule = ValidationRule.query.filter_by(id=rule_id).first()
     if not rule:
         return None

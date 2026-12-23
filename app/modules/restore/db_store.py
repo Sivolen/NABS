@@ -26,7 +26,11 @@ from app.models import (
     RestoreJobEvent,
     RestoreProfile,
 )
+from app.modules.crypto import decrypt
+from app.modules.dbutils.db_utils import get_user_and_pass
+from app.modules.restore import inspection
 from app.modules.restore.adapters.base import Credentials, DeviceInfo
+from config import CREDENTIALS_ENCRYPTION_KEY
 from app.modules.restore.dbmap import (
     PROFILE_FIELDS,
     dumps_json,
@@ -286,16 +290,10 @@ class DbDeviceProvider:
             )
         db.session.commit()
         if info is not None:
-            from app.modules.restore.inspection import DbInspectionStore
-
-            info = DbInspectionStore().enrich(info)
+            info = inspection.DbInspectionStore().enrich(info)
         return info
 
     def get_credentials(self, device_id: int) -> Optional[Credentials]:
-        from app.modules.crypto import decrypt
-        from app.modules.dbutils.db_utils import get_user_and_pass
-        from config import CREDENTIALS_ENCRYPTION_KEY
-
         try:
             data = get_user_and_pass(device_id)
             if not data or not data.get("credentials_username"):

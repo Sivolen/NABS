@@ -8,7 +8,6 @@ import importlib.util
 import os
 import shutil
 import stat
-import sys
 import tempfile
 import unittest
 from pathlib import Path

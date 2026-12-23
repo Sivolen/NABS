@@ -372,10 +372,10 @@ def update_driver_switch_status(switch_status: bool, device_id: int):
         bool
     """
     if not isinstance(device_id, int) or device_id is None:
-        logger.info(f"Update driver switch error, device_id must be an integer")
+        logger.info("Update driver switch error, device_id must be an integer")
         return None
     if not isinstance(switch_status, int) or switch_status is None:
-        logger.info(f"Update driver switch error, switch_status must be an Boolean")
+        logger.info("Update driver switch error, switch_status must be an Boolean")
         return None
     try:
         # Getting device data from db
