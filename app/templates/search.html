@@ -1,4 +1,5 @@
 {% extends 'base.html' %} {% block title %}Search device{% endblock %} {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/config_search.css') }}">
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/">Home</a></li>
@@ -16,7 +17,7 @@
                 <input type="text" class="form-control" name="search_input" id="search_input" placeholder="Enter request" value="" required>
             </div>
             <div class="col-auto">
-                <button class="btn btn-outline-secondary" type="submit" id="search-btn" disabled>Search</button>
+                <button class="btn btn-outline-primary" type="submit" id="search-btn" disabled>Search</button>
             </div>
         </div>
     </form>
@@ -43,6 +44,21 @@
         const span = document.createElement('span');
         span.textContent = String(value ?? '');
         return span.innerHTML;
+    }
+
+    function highlightSearchText(value, query) {
+        const text = String(value ?? '');
+        if (!query) return escapeSearchText(text);
+        const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pattern = new RegExp(escaped, 'giu');
+        let result = '';
+        let previous = 0;
+        for (const match of text.matchAll(pattern)) {
+            result += escapeSearchText(text.slice(previous, match.index));
+            result += '<mark class="config-search-match">' + escapeSearchText(match[0]) + '</mark>';
+            previous = match.index + match[0].length;
+        }
+        return result + escapeSearchText(text.slice(previous));
     }
 
     // Включение/выключение кнопки в зависимости от содержимого поля
@@ -84,7 +100,7 @@
             loadingSpinner.style.display = 'none';
 
             if (response.ok && data.success) {
-                displayResults(data.data);
+                displayResults(data.data, query);
             } else {
                 // Показываем сообщение об отсутствии результатов
                 resultsContainer.innerHTML = `
@@ -105,7 +121,7 @@
         }
     });
 
-    function displayResults(results) {
+    function displayResults(results, query) {
         if (!results.length) {
             resultsContainer.innerHTML = `
                 <div class="alert alert-info text-center" role="alert">
@@ -116,19 +132,20 @@
         }
 
         let html = `
-            <div class="card">
-                <div class="card-header">
+            <div class="card config-search-card">
+                <div class="card-header justify-content-between">
                     <span><i class="bi bi-search"></i> Search Results</span>
+                    <span class="text-muted small">${results.length}${results.length === 100 ? ' (limit)' : ''} configurations</span>
                 </div>
                 <div class="card-body">
                     <div class="table-responsive">
-                        <table class="table table-sm table-striped table-hover align-middle" id="search-table">
+                        <table class="table table-sm table-hover align-top" id="search-table">
                             <thead class="table-light">
                                 <tr>
                                     <th class="text-center">#</th>
-                                    <th class="text-center">Ip address</th>
-                                    <th class="text-center">Timestamp</th>
-                                    <th class="text-center">Config snippet</th>
+                                    <th>Device</th>
+                                    <th>Timestamp</th>
+                                    <th>Config snippet</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -136,16 +153,11 @@
         results.forEach(item => {
             html += `
                 <tr>
-                    <th class="align-middle text-center">${item.html_element_id}</th>
-                    <td class="align-middle text-center"><a href="/config_page/${item.device_id}?config_id=${item.config_id}" class="link-secondary text-decoration-none">${escapeSearchText(item.device_ip)}</a></td>
-                    <td class="align-middle text-center">${escapeSearchText(item.timestamp)}</td>
-                    <td class="align-middle">
-            `;
-            item.config_snippet.forEach(line => {
-                if (line.trim()) html += `${escapeSearchText(line)}<br>`;
-            });
-            html += `
-                    </td>
+                    <td class="config-search-index">${escapeSearchText(item.html_element_id)}</td>
+                    <td class="config-search-device"><a href="/config_page/${encodeURIComponent(item.device_id)}?config_id=${encodeURIComponent(item.config_id)}" class="config-search-link">${escapeSearchText(item.device_ip)} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                    ${item.device_hostname ? `<span class="config-search-hostname">${escapeSearchText(item.device_hostname)}</span>` : ''}</td>
+                    <td class="config-search-date">${escapeSearchText(item.timestamp)}</td>
+                    <td><pre class="config-search-snippet">${highlightSearchText(item.config_snippet.join('\n'), query)}</pre></td>
                 </tr>
             `;
         });
@@ -167,7 +179,8 @@
                 pageLength: 50,
                 pagingType: "simple_numbers",
                 aaSorting: [],
-                columnDefs: [{ orderable: false, targets: [3] }],
+                columnDefs: [{ orderable: false, targets: [0, 3] }],
+                language: {search: 'Filter results:'},
                 autoWidth: false,
                 scrollX: false,
             });
