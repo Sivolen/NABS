@@ -406,6 +406,14 @@
     height: 2rem;
     padding: 0;
 }
+
+#diff-minimap {
+    width: 1.75rem;
+    height: min(9rem, 22vh);
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 0.2rem;
+    cursor: crosshair;
+}
 [data-theme="dark"] .diff-change-nav {
     background: #25282c;
     border-color: #495057;

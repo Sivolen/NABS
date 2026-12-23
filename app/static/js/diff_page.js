@@ -253,6 +253,7 @@
             changeCount: document.getElementById("diff-change-count"),
             prevChange: document.getElementById("diff-prev-change"),
             nextChange: document.getElementById("diff-next-change"),
+            minimap: document.getElementById("diff-minimap"),
             contextBtn: document.getElementById("showContextBtn"),
             viewTypes: document.querySelectorAll('input[name="viewtype"]'),
             track: document.getElementById("timeline-track"),
@@ -292,6 +293,8 @@
             requestSeq: 0,
             abort: null,
             changeGroups: [],
+            minimapRanges: [],
+            minimapRowCount: 0,
             activeChange: -1,
             searchTimer: null,
             searchRows: [],
@@ -625,6 +628,8 @@
             state.blockContext = null;
             state.revealed.clear();
             state.changeGroups = [];
+            state.minimapRanges = [];
+            state.minimapRowCount = 0;
             state.activeChange = -1;
             updateChangeNav();
             el.previousConfig.value = "";
@@ -741,8 +746,9 @@
             el.output.appendChild(table);
             applyRowVisibility();
             const rows = Array.from(table.tBodies[0].rows).filter(row => !row.classList.contains("ctx-sep"));
-            state.changeGroups = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")))
-                .map(([first, last]) => rows.slice(first, last + 1));
+            state.minimapRanges = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")));
+            state.minimapRowCount = rows.length;
+            state.changeGroups = state.minimapRanges.map(([first, last]) => rows.slice(first, last + 1));
             if (state.activeChange >= state.changeGroups.length) state.activeChange = -1;
             highlightChange(state.activeChange, true);
             updateChangeNav();
@@ -758,6 +764,37 @@
             }
             if (el.prevChange) el.prevChange.disabled = !total || state.activeChange <= 0;
             if (el.nextChange) el.nextChange.disabled = !total || state.activeChange === total - 1;
+            drawMinimap();
+        }
+
+        function drawMinimap() {
+            if (!el.minimap) return;
+            el.minimap.hidden = !state.minimapRanges.length;
+            const ctx = el.minimap.getContext("2d");
+            if (!ctx) return;
+            const {width, height} = el.minimap;
+            ctx.clearRect(0, 0, width, height);
+            const scale = height / Math.max(1, state.minimapRowCount);
+            state.minimapRanges.forEach(([first, last], index) => {
+                const group = state.changeGroups[index];
+                const active = index === state.activeChange;
+                const added = group.some(row => row.querySelector("td.insert, td.replace"));
+                const removed = group.some(row => row.querySelector("td.delete, td.replace"));
+                const top = first * scale;
+                const size = Math.max(3, (last - first + 1) * scale);
+                if (added) {
+                    ctx.fillStyle = "#26854a";
+                    ctx.fillRect(2, top, 10, size);
+                }
+                if (removed) {
+                    ctx.fillStyle = "#d05261";
+                    ctx.fillRect(16, top, 10, size);
+                }
+                if (active) {
+                    ctx.strokeStyle = "#fa603e";
+                    ctx.strokeRect(0.5, Math.min(top, height - 4) + 0.5, width - 1, Math.min(size + 2, height - top));
+                }
+            });
         }
 
         function highlightChange(index, selected) {
@@ -947,6 +984,20 @@
             });
             if (el.prevChange) el.prevChange.addEventListener("click", () => goToChange(state.activeChange - 1));
             if (el.nextChange) el.nextChange.addEventListener("click", () => goToChange(state.activeChange + 1));
+            if (el.minimap) el.minimap.addEventListener("click", function (event) {
+                const rect = el.minimap.getBoundingClientRect();
+                const row = (event.clientY - rect.top) / rect.height * state.minimapRowCount;
+                let nearest = -1;
+                let distance = Infinity;
+                state.minimapRanges.forEach(([first, last], index) => {
+                    const current = Math.max(first - row, row - last, 0);
+                    if (current < distance) {
+                        nearest = index;
+                        distance = current;
+                    }
+                });
+                goToChange(nearest);
+            });
 
             // search (debounced: big configs have thousands of rows)
             el.search.addEventListener("input", function () {
