@@ -246,6 +246,10 @@
             previousConfig: document.getElementById("previousConfig"),
             lastConfig: document.getElementById("lastConfig"),
             search: document.getElementById("search-table"),
+            searchCount: document.getElementById("diff-search-count"),
+            searchPrev: document.getElementById("diff-search-prev"),
+            searchNext: document.getElementById("diff-search-next"),
+            searchClear: document.getElementById("diff-search-clear"),
             changeCount: document.getElementById("diff-change-count"),
             prevChange: document.getElementById("diff-prev-change"),
             nextChange: document.getElementById("diff-next-change"),
@@ -290,6 +294,8 @@
             changeGroups: [],
             activeChange: -1,
             searchTimer: null,
+            searchRows: [],
+            searchIndex: -1,
         };
 
         // ---------------- helpers ----------------
@@ -600,6 +606,8 @@
                 history.replaceState(null, "", url);
             }
             el.search.value = "";
+            clearTimeout(state.searchTimer);
+            updateSearchResults([]);
             loadVersion(ts);
         }
 
@@ -773,6 +781,37 @@
         }
 
         // ---------------- search & changed context ----------------
+        function updateSearchResults(rows) {
+            state.searchRows.forEach(row => row.classList.remove("is-search-match", "is-current-match"));
+            state.searchRows = rows;
+            state.searchIndex = -1;
+            rows.forEach(row => row.classList.add("is-search-match"));
+            updateSearchControls();
+        }
+
+        function updateSearchControls() {
+            const total = state.searchRows.length;
+            if (el.searchCount) el.searchCount.textContent = state.searchIndex < 0
+                ? total + (total === 1 ? " match" : " matches")
+                : (state.searchIndex + 1) + "/" + total;
+            if (el.searchPrev) el.searchPrev.disabled = !total;
+            if (el.searchNext) el.searchNext.disabled = !total;
+        }
+
+        function goToMatch(delta) {
+            clearTimeout(state.searchTimer);
+            if (state.searchTimer !== null) applyRowVisibility();
+            const total = state.searchRows.length;
+            if (!total) return;
+            const current = state.searchRows[state.searchIndex];
+            if (current) current.classList.remove("is-current-match");
+            state.searchIndex = state.searchIndex < 0 && delta < 0 ? total - 1 : (state.searchIndex + delta + total) % total;
+            const row = state.searchRows[state.searchIndex];
+            row.classList.add("is-current-match");
+            updateSearchControls();
+            row.scrollIntoView({behavior: "smooth", block: "center"});
+        }
+
         function rowText(row) {
             // textContent of the text cells only (not the line numbers): it also
             // finds text that is split between <ins>/<del>/<span> nodes
@@ -829,8 +868,12 @@
         }
 
         function applyRowVisibility() {
+            state.searchTimer = null;
             const table = document.getElementById("diff_table");
-            if (!table || !table.tBodies.length) return;
+            if (!table || !table.tBodies.length) {
+                updateSearchResults([]);
+                return;
+            }
             const body = table.tBodies[0];
             // remove the separators of the previous pass first
             Array.from(body.querySelectorAll("tr.ctx-sep")).forEach(function (row) {
@@ -839,6 +882,7 @@
             const rows = Array.from(body.rows);
             const query = el.search.value;
             let visible = null; // null = show everything
+            let matches = [];
 
             if (query) {
                 const regexp = buildSearchRegex(query);
@@ -847,6 +891,7 @@
                     if (regexp.test(rowText(row))) found.push(i);
                 });
                 visible = expandWithContext(found, rows.length, SEARCH_CONTEXT_ROWS, SEARCH_CONTEXT_ROWS);
+                matches = found.map(index => rows[index]);
             } else if (state.contextOnly) {
                 const changed = [];
                 rows.forEach(function (row, i) {
@@ -892,6 +937,7 @@
             if (showGaps && lastShown !== -1 && lastShown < rows.length - 1) {
                 body.appendChild(createGapRow(columns, rows, lastShown + 1, rows.length - 1, "tail"));
             }
+            updateSearchResults(matches);
         }
 
         function initControls() {
@@ -906,6 +952,19 @@
             el.search.addEventListener("input", function () {
                 clearTimeout(state.searchTimer);
                 state.searchTimer = setTimeout(applyRowVisibility, SEARCH_DEBOUNCE_MS);
+            });
+            if (el.searchPrev) el.searchPrev.addEventListener("click", () => goToMatch(-1));
+            if (el.searchNext) el.searchNext.addEventListener("click", () => goToMatch(1));
+            if (el.searchClear) el.searchClear.addEventListener("click", function () {
+                clearTimeout(state.searchTimer);
+                el.search.value = "";
+                applyRowVisibility();
+                el.search.focus();
+            });
+            el.search.addEventListener("keydown", function (event) {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                goToMatch(event.shiftKey ? -1 : 1);
             });
 
             // Show changed context (toggle)

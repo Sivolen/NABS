@@ -66,6 +66,10 @@
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
+                <span class="input-group-text" id="diff-search-count" aria-live="polite">0 matches</span>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-prev" title="Previous matching row" aria-label="Previous matching row" disabled><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-next" title="Next matching row" aria-label="Next matching row" disabled><i class="bi bi-chevron-down"></i></button>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-clear" title="Clear search" aria-label="Clear search"><i class="bi bi-x-lg"></i></button>
             </div>
         </div>
 

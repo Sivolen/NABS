@@ -483,6 +483,20 @@
     outline: 1px solid var(--cfg-accent, #fa603e);
     outline-offset: -1px;
 }
+
+#diff-search-count {
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+#diff_table tbody tr.is-search-match > th {
+    box-shadow: inset 3px 0 #fa603e;
+}
+
+#diff_table tbody tr.is-current-match > td {
+    outline: 2px solid #fa603e;
+    outline-offset: -2px;
+}
 #diff_table tbody tr {
     height: auto;
     line-height: 1.4;
