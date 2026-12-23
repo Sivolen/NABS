@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Devices{% endblock %}
 {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/device_actions.css', v=ui) }}">
 <div class="fade-in">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
@@ -69,27 +70,27 @@
                             <td class="align-middle text-center" id="td_last_update_{{ device.device_id }}">{{ device.timestamp }}</td>
                             <td class="align-middle text-center" id="td_last_changed_{{ device.device_id }}">{{ device.last_config_timestamp or '—' }}</td>
                             <td class="align-middle text-center">
-                                <div class="btn-group btn-group-sm" role="group">
+                                <div class="device-actions" role="group" aria-label="Actions for {{ device.hostname }}">
                                     {% if device.last_config_timestamp %}
-                                    <a href="/config_page/{{ device.device_id }}" class="btn btn-outline-secondary" data-action="view-config" title="View Config"><i class="bi bi-eye"></i></a>
+                                    <a href="/config_page/{{ device.device_id }}" class="btn device-action" data-action="view-config" title="View Config" aria-label="View configuration"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     {% else %}
-                                    <a href="#" class="btn btn-outline-secondary disabled" data-action="view-config" title="No config" aria-disabled="true" tabindex="-1"><i class="bi bi-eye-slash"></i></a>
+                                    <a class="btn device-action disabled" role="link" data-action="view-config" title="No config" aria-label="No config" aria-disabled="true" tabindex="-1"><i class="bi bi-eye-slash" aria-hidden="true"></i></a>
                                     {% endif %}
 
                                     {% if device.check_previous_config %}
-                                    <a href="/diff_page/{{ device.device_id }}" class="btn btn-outline-secondary" data-action="compare-config" title="Compare"><i class="bi bi-arrow-left-right"></i></a>
+                                    <a href="/diff_page/{{ device.device_id }}" class="btn device-action" data-action="compare-config" title="Compare configurations" aria-label="Compare configurations"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
                                     {% else %}
-                                    <a href="#" class="btn btn-outline-secondary disabled" data-action="compare-config" title="Compare not available" aria-disabled="true" tabindex="-1"><i class="bi bi-arrow-left-right"></i></a>
+                                    <a class="btn device-action disabled" role="link" data-action="compare-config" title="Compare not available" aria-label="Compare not available" aria-disabled="true" tabindex="-1"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
                                     {% endif %}
-                                    <button class="btn btn-outline-primary" onclick="checkDevice(this)" data-backup-device-id="{{ device.device_id }}" {% if device.device_id in pending_backup_ids %}data-backup-pending="true"{% endif %} title="Check now">
-                                        <i class="bi bi-arrow-repeat"></i>
+                                    <button type="button" class="btn device-action device-action--primary" onclick="checkDevice(this)" data-backup-device-id="{{ device.device_id }}" {% if device.device_id in pending_backup_ids %}data-backup-pending="true"{% endif %} title="Check now" aria-label="Check device and save backup">
+                                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                                     </button>
                                     {% if session.rights in ['sadmin','admin'] %}
-                                    <button class="btn btn-outline-info" onclick="uploadConfig(this, {{ device.device_id }})" title="Upload config from file">
-                                        <i class="bi bi-cloud-upload"></i>
+                                    <button type="button" class="btn device-action" onclick="uploadConfig(this, {{ device.device_id }})" title="Upload config from file" aria-label="Upload config from file">
+                                        <i class="bi bi-cloud-upload" aria-hidden="true"></i>
                                     </button>
-                                    <button class="btn btn-outline-warning" onclick="getDeviceData({{ device.device_id }})" data-bs-toggle="modal" data-bs-target="#ModalDeviceSetting" title="Edit">
-                                        <i class="bi bi-gear"></i>
+                                    <button type="button" class="btn device-action" onclick="getDeviceData({{ device.device_id }})" data-bs-toggle="modal" data-bs-target="#ModalDeviceSetting" title="Edit device" aria-label="Edit device">
+                                        <i class="bi bi-gear" aria-hidden="true"></i>
                                     </button>
                                     {% endif %}
                                 </div>
@@ -407,19 +408,23 @@ function updateDeviceRow(state) {
     row.querySelector("#td_vendor_" + id).textContent = state.vendor || "—";
     row.querySelector("#td_last_update_" + id).textContent = state.timestamp || "—";
     row.querySelector("#td_last_changed_" + id).textContent = state.last_changed || "—";
-    setConfigLink("view-config", state.has_config, "/config_page/", "View Config", "No config");
-    setConfigLink("compare-config", state.can_compare, "/diff_page/", "Compare", "Compare not available");
+    setConfigLink("view-config", state.has_config, "/config_page/", "View configuration", "No config");
+    setConfigLink("compare-config", state.can_compare, "/diff_page/", "Compare configurations", "Compare not available");
     refreshDeviceTableRow(status);
 
     function setConfigLink(action, enabled, path, activeTitle, inactiveTitle) {
         const link = row.querySelector('[data-action="' + action + '"]');
-        link.href = enabled ? path + id : "#";
         link.title = enabled ? activeTitle : inactiveTitle;
+        link.setAttribute("aria-label", link.title);
         link.classList.toggle("disabled", !enabled);
         if (enabled) {
+            link.href = path + id;
+            link.removeAttribute("role");
             link.removeAttribute("aria-disabled");
             link.removeAttribute("tabindex");
         } else {
+            link.removeAttribute("href");
+            link.setAttribute("role", "link");
             link.setAttribute("aria-disabled", "true");
             link.setAttribute("tabindex", "-1");
         }
@@ -439,6 +444,7 @@ async function checkDevice(btn, resume = false) {
     const originalIcon = btn.innerHTML;
     const url = "/api/devices/" + btn.dataset.backupDeviceId + "/backup";
     btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-label="Checking device"></span>';
 
     async function fetchJob(method) {
@@ -470,6 +476,7 @@ async function checkDevice(btn, resume = false) {
     } finally {
         btn.innerHTML = originalIcon;
         btn.disabled = false;
+        btn.removeAttribute("aria-busy");
     }
 }
 
@@ -849,6 +856,7 @@ function uploadConfig(btn, deviceId) {
         data.append("config_file", file);
         const originalIcon = btn.innerHTML;
         btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
         btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
 
         $.ajax({
@@ -866,6 +874,7 @@ function uploadConfig(btn, deviceId) {
         }).always(() => {
             btn.innerHTML = originalIcon;
             btn.disabled = false;
+            btn.removeAttribute("aria-busy");
         });
     };
     input.click();
