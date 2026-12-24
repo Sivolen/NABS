@@ -263,8 +263,16 @@ device or AAA server logs. A limit on concurrent logins is one possible cause.
 To test this, set `BACKUP_WORKERS = 5` in `config.py`, restart the NABS web and
 scheduler services so they read the new setting, and repeat the bulk run.
 If the failure persists, check the device's login log and its custom driver's
-Netmiko platform setting. `Prepare device (command 1)` means the connection
-failed as the first command started; it does not prove that the command is wrong.
+Netmiko platform setting. For custom drivers, check the reported stage:
+
+* `TCP connect` — check reachability and the configured SSH port.
+* `SSH banner` or `Open Netmiko session` — check the SSH handshake and device logs.
+* `SSH authentication` — check the account and AAA logs before another login.
+* `Prepare device (command 1)` — the session opened and the first preparation
+  command was attempted. Older releases also used this label for connection failures.
+
+Each backup task releases its device session when it finishes. The worker limit
+applies per bulk run, so overlapping runs can still increase concurrent logins.
 
 ## Configuration restore (Beta)
 

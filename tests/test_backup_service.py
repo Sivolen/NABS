@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 from nornir.core import Nornir
 from nornir.core.inventory import Host, Inventory
 from nornir.plugins.runners import SerialRunner
-from netmiko import ReadTimeout
+from netmiko import NetmikoAuthenticationException, NetmikoTimeoutException, ReadTimeout
 
 import backuper
 from app.modules import backup_service as service
@@ -26,6 +26,7 @@ class TestSharedBackup(unittest.TestCase):
         reference=None,
         saved=True,
         read_error=None,
+        connect_error=None,
         retry=False,
         output=None,
     ):
@@ -51,7 +52,13 @@ class TestSharedBackup(unittest.TestCase):
             ]
             connection.send_command.return_value = outputs[-1]
         connection.get_facts.return_value = {"vendor": "Cisco", "model": "Lab"}
-        host.connections["netmiko" if custom else "napalm"] = connection
+
+        def open_session(**kwargs):
+            if connect_error:
+                raise connect_error
+            host.connections[kwargs["connection"]] = connection
+            return connection
+
         inventory = Nornir(
             inventory=Inventory(hosts={host.name: host}), runner=SerialRunner()
         )
@@ -62,6 +69,9 @@ class TestSharedBackup(unittest.TestCase):
         device = SimpleNamespace(device_ip=host.hostname, is_enabled=True)
 
         with ExitStack() as patches:
+            connect = patches.enter_context(
+                patch.object(Host, "open_connection", side_effect=open_session)
+            )
             mocks = {
                 "get_device_id": MagicMock(return_value=(723,)),
                 "get_device_is_enabled": MagicMock(return_value=True),
@@ -98,6 +108,10 @@ class TestSharedBackup(unittest.TestCase):
                 with inventory:
                     aggregate = inventory.run(task=backuper.backup_config_on_db)
                     result = aggregate["723"][0].result
+                    self.assertFalse(host.connections, "Session held until batch exit")
+            if connect_error:
+                connect.assert_called_once()
+                connection.send_command.assert_not_called()
             self.assertFalse(
                 host.connections, "Nornir must close connections on success and error"
             )
@@ -176,6 +190,33 @@ class TestSharedBackup(unittest.TestCase):
                 environment.assert_not_called()
                 validation.assert_not_called()
 
+    def test_connection_failures_are_distinct_from_driver_commands(self):
+        cases = [
+            (
+                NetmikoAuthenticationException("Authentication failed"),
+                "SSH authentication",
+            ),
+            (
+                NetmikoTimeoutException("TCP connection to device failed."),
+                "TCP connect",
+            ),
+            (
+                NetmikoTimeoutException(
+                    "SSHException\nError reading SSH protocol banner"
+                ),
+                "SSH banner",
+            ),
+            (NetmikoTimeoutException("SSHException"), "Open Netmiko session"),
+        ]
+        for mode in ("single", "bulk"):
+            for error, stage in cases:
+                with self.subTest(mode=mode, stage=stage):
+                    result, stored, *_ = self.run_backup(
+                        mode, custom=True, connect_error=error
+                    )
+                    self.assertTrue(result["connection_status"].startswith(stage))
+                    stored.assert_not_called()
+
     def test_netmiko_timeout_is_the_current_error_in_both_modes(self):
         for mode in ("single", "bulk"):
             with self.subTest(mode=mode):
@@ -183,6 +224,7 @@ class TestSharedBackup(unittest.TestCase):
                     mode, custom=True, read_error=ReadTimeout("fixture read timed out")
                 )
                 self.assertIn("ReadTimeout", result["connection_status"])
+                self.assertIn("Prepare device (command 1)", result["connection_status"])
                 self.assertIn("fixture read timed out", result["connection_status"])
                 stored.assert_not_called()
                 status.assert_called()

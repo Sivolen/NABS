@@ -3,7 +3,7 @@
 import time
 from datetime import datetime
 
-from netmiko import NetmikoTimeoutException
+from netmiko import NetmikoAuthenticationException, NetmikoTimeoutException
 from nornir_napalm.plugins.tasks import napalm_get
 from nornir_netmiko.tasks import netmiko_send_command
 from nornir.core.exceptions import (
@@ -123,6 +123,18 @@ def _release_db_connection() -> None:
         logger.warning(f"Could not release the DB connection: {release_error}")
 
 
+def _connection_stage(error):
+    """Netmiko wraps TCP and SSH failures in the same timeout exception."""
+    if isinstance(error, NetmikoAuthenticationException):
+        return "SSH authentication"
+    if isinstance(error, NetmikoTimeoutException):
+        if str(error).lstrip().startswith("TCP connection to device failed"):
+            return "TCP connect"
+        if "Error reading SSH protocol banner" in str(error):
+            return "SSH banner"
+    return "Open Netmiko session"
+
+
 def _current_backup_error(stage, error, password=None):
     if isinstance(error, NornirSubTaskError):
         error = getattr(error.result, "exception", None) or error
@@ -199,7 +211,6 @@ def custom_backup(
                     if index == len(commands)
                     else f"Prepare device (command {index})"
                 )
-                # read_timeout = 30,  expect_string=r"."
                 result = task.run(
                     netmiko_send_command,
                     command_string=command,
@@ -220,6 +231,11 @@ def custom_backup(
             NornirExecutionError,
             NornirSubTaskError,
         ) as connection_error:
+            # The first subtask opens the session lazily, before sending a command.
+            if isinstance(connection_error, NornirSubTaskError) and (
+                "netmiko" not in task.host.connections
+            ):
+                stage = _connection_stage(connection_error.result.exception)
             error_msg = _current_backup_error(
                 stage, connection_error, task.host.password
             )
@@ -283,6 +299,18 @@ def napalm_backup(
             }
 
 
+def _close_backup_connections(host):
+    # Nornir otherwise keeps every session until the entire batch ends.
+    try:
+        host.close_connections()
+    except Exception as error:
+        logger.warning(
+            "Failed to close backup session for %s (%s)",
+            host.hostname,
+            type(error).__name__,
+        )
+
+
 def backup_config_on_db(task: Task) -> dict | None:
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -312,7 +340,10 @@ def backup_config_on_db(task: Task) -> dict | None:
                         "connection_status": "Backup already running",
                     }
                 stage = "Backup processing"
-                outcome = _backup_device(task, ipaddress, device_id, timestamp)
+                try:
+                    outcome = _backup_device(task, ipaddress, device_id, timestamp)
+                finally:
+                    _close_backup_connections(task.host)
                 stage = "Release backup lock"
             return outcome
         except Exception as error:
