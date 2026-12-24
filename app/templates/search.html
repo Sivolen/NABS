@@ -1,5 +1,5 @@
 {% extends 'base.html' %} {% block title %}Search device{% endblock %} {% block body %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/config_search.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/config_search.css', v=ui) }}">
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/">Home</a></li>
@@ -151,12 +151,14 @@
                             <tbody>
         `;
         results.forEach(item => {
+            const timestamp = String(item.timestamp ?? '');
+            const [date, time] = timestamp.split(' ', 2);
             html += `
                 <tr>
                     <td class="config-search-index">${escapeSearchText(item.html_element_id)}</td>
                     <td class="config-search-device"><a href="/config_page/${encodeURIComponent(item.device_id)}?config_id=${encodeURIComponent(item.config_id)}" class="config-search-link">${escapeSearchText(item.device_ip)} <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                     ${item.device_hostname ? `<span class="config-search-hostname">${escapeSearchText(item.device_hostname)}</span>` : ''}</td>
-                    <td class="config-search-date">${escapeSearchText(item.timestamp)}</td>
+                    <td class="config-search-date">${escapeSearchText(date)}${time ? ` <span class="config-search-time">${escapeSearchText(time)}</span>` : ''}</td>
                     <td><pre class="config-search-snippet">${highlightSearchText(item.config_snippet.join('\n'), query)}</pre></td>
                 </tr>
             `;

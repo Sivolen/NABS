@@ -1,19 +1,19 @@
 .config-search-card {
-    --search-code-bg: #f8f9fa;
     --search-border: #dee2e6;
     --search-ink: #343a40;
     --search-muted: #6c757d;
     --search-accent: #a83e24;
     --search-mark: #ffe3d8;
+    --search-hover: rgba(250, 96, 62, 0.06);
 }
 
 [data-theme="dark"] .config-search-card {
-    --search-code-bg: #25282c;
     --search-border: #495057;
     --search-ink: #e9ecef;
     --search-muted: #adb5bd;
     --search-accent: #ff9b84;
     --search-mark: #63392e;
+    --search-hover: rgba(250, 96, 62, 0.08);
 }
 
 .config-search-card #search-table {
@@ -25,31 +25,37 @@
 .config-search-card .dataTables_wrapper > .row { margin-inline: 0; }
 
 .config-search-card #search-table th:nth-child(1) { width: 3.25rem !important; }
-.config-search-card #search-table th:nth-child(2) { width: 14rem !important; }
-.config-search-card #search-table th:nth-child(3) { width: 11rem !important; }
+.config-search-card #search-table th:nth-child(2) { width: 22% !important; }
+.config-search-card #search-table th:nth-child(3) { width: 16% !important; }
 
 .config-search-card #search-table td {
     vertical-align: top;
-    padding: 0.65rem 0.5rem;
+    padding: 0.55rem 0.65rem;
     border-color: var(--search-border);
     overflow-wrap: anywhere;
     font-size: 0.85rem;
 }
 
+.config-search-card #search-table tbody tr:hover > td {
+    background-color: var(--search-hover) !important;
+    box-shadow: none;
+}
+
 .config-search-index { color: var(--search-muted); text-align: center; }
-.config-search-date { color: var(--search-muted); font-variant-numeric: tabular-nums; }
+.config-search-date { font-variant-numeric: tabular-nums; }
+.config-search-time { display: block; color: var(--search-muted); font-size: 0.75rem; margin-top: 0.15rem; }
 .config-search-card .config-search-link { color: var(--search-accent) !important; text-decoration: none; font-weight: 600; }
 .config-search-card .config-search-link:hover { text-decoration: underline; }
 .config-search-link i { font-size: 0.7rem; }
 .config-search-hostname { display: block; margin-top: 0.15rem; color: var(--search-muted); font-size: 0.75rem; }
 
-.config-search-snippet {
+.config-search-card #search-table .config-search-snippet {
     margin: 0;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.25rem;
-    background: var(--search-code-bg);
+    padding: 0;
+    border: 0;
+    background: transparent !important;
     color: var(--search-ink);
-    font: 0.8rem/1.45 Consolas, "Liberation Mono", monospace;
+    font: 0.85rem/1.4 Consolas, "Liberation Mono", monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: normal;
@@ -64,7 +70,7 @@
 
 @media (max-width: 900px) {
     .config-search-card #search-table th:nth-child(2) { width: 10rem !important; }
-    .config-search-card #search-table th:nth-child(3) { width: 8rem !important; }
+    .config-search-card #search-table th:nth-child(3) { width: 7rem !important; }
 }
 
 @media (max-width: 650px) {
