@@ -149,6 +149,7 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
             f"First configuration for device {device_id}, saving initial config"
         )
         if not write_config(
+            device_id=device_id,
             ipaddress=device_settings["device_ip"],
             config=cleaned_config,
             timestamp=timestamp,
@@ -176,6 +177,7 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
         )
         # Fallback to initial save
         if not write_config(
+            device_id=device_id,
             ipaddress=device_settings["device_ip"],
             config=cleaned_config,
             timestamp=timestamp,
@@ -208,6 +210,7 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
     # 9. Configuration has changed – save new version
     logger.info(f"Configuration changed for device {device_id}, saving new version")
     if not write_config(
+        device_id=device_id,
         ipaddress=device_settings["device_ip"],
         config=cleaned_config,
         timestamp=timestamp,

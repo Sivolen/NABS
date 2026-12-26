@@ -7,17 +7,24 @@ os.environ["FLASK_ENV"] = "testing"
 
 
 class TestDBUtils(unittest.TestCase):
-    @patch("app.modules.dbutils.db_utils.get_device_id")
     @patch("app.modules.dbutils.db_utils.Configs")
     @patch("app.modules.dbutils.db_utils.db")
-    def test_write_config_success(self, mock_db, mock_configs, mock_get_device_id):
-        mock_get_device_id.return_value = (1,)
-        mock_config_entry = MagicMock()
-        mock_configs.return_value = mock_config_entry
-        result = write_config("10.0.0.1", "config text", "2024-01-01 00:00")
+    def test_write_config_success(self, mock_db, mock_configs):
+        result = write_config(5, "10.0.0.1", "config text", "2024-01-01 00:00")
+        self.assertEqual(mock_configs.call_args.kwargs["device_id"], 5)
         self.assertTrue(result)
         mock_db.session.add.assert_called_once()
         mock_db.session.commit.assert_called_once()
+
+    @patch("app.modules.dbutils.db_utils.db")
+    def test_reassigned_ip_cannot_redirect_backup(self, mock_db):
+        query = mock_db.session.query.return_value
+        query.filter_by.return_value.with_for_update.return_value.first.return_value = (
+            None
+        )
+        self.assertFalse(write_config(5, "10.0.0.1", "old", "t"))
+        query.filter_by.assert_called_once_with(id=5, device_ip="10.0.0.1")
+        mock_db.session.add.assert_not_called()
 
     @patch("app.modules.dbutils.db_utils.Configs")
     def test_get_previous_config_found(self, mock_configs):

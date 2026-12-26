@@ -324,7 +324,7 @@ def backup_config_on_db(task: Task) -> dict | None:
         device_id = None
         stage = "Look up device in the database"
         try:
-            row = get_device_id(ipaddress=ipaddress)
+            row = get_device_id(ipaddress=ipaddress, device_id=int(task.host.name))
             if not row:
                 logger.error("Device not found in DB: %s", ipaddress)
                 return {
@@ -483,7 +483,10 @@ def _backup_device(task, ipaddress, device_id, timestamp):
     }
     changed = not last_config or not diff_changed(candidate_config, last_config_content)
     if changed and not write_config(
-        ipaddress=ipaddress, config=candidate_config, timestamp=timestamp
+        device_id=device_id,
+        ipaddress=ipaddress,
+        config=candidate_config,
+        timestamp=timestamp,
     ):
         message = "Could not save configuration"
         update_device_status(

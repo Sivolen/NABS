@@ -353,13 +353,11 @@ def get_devices_env() -> list:
     ]
 
 
-def get_device_id(ipaddress: str) -> list:
-    """
-    This function return device id
-    """
-    return (
-        Devices.query.with_entities(Devices.id).filter_by(device_ip=ipaddress).first()
-    )
+def get_device_id(ipaddress: str, device_id: int | None = None):
+    query = Devices.query.with_entities(Devices.id).filter_by(device_ip=ipaddress)
+    if device_id is not None:
+        query = query.filter_by(id=device_id)
+    return query.first()
 
 
 def update_driver_switch_status(switch_status: bool, device_id: int):

@@ -31,6 +31,7 @@ class TestBackuper(unittest.TestCase):
         # Настройка моков
         mock_task = MagicMock()
         mock_task.host.hostname = "10.0.0.1"
+        mock_task.host.name = "1"
 
         mock_device_id.return_value = (1,)
         mock_device_enabled.return_value = True
@@ -74,6 +75,7 @@ class TestBackuper(unittest.TestCase):
     ):
         mock_task = MagicMock()
         mock_task.host.hostname = "10.0.0.1"
+        mock_task.host.name = "1"
 
         mock_device_id.return_value = (1,)
         mock_device_enabled.return_value = True

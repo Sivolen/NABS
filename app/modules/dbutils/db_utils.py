@@ -2,7 +2,6 @@ from sqlalchemy import text
 
 from app.models import Configs, Devices, AssociatingDevice, DeviceBackupJob
 from app import db, logger
-from app.modules.dbutils.db_devices import get_device_id
 from app.modules.dbutils.db_restore_guard import get_restore_protected_config_ids
 from app.modules.dbutils.db_drivers import lock_custom_driver
 
@@ -291,34 +290,29 @@ def check_if_previous_configuration_exists(device_id: int) -> bool:
 
 
 # This function writes a new configuration file to the DB
-def write_config(ipaddress: str, config: str, timestamp: str) -> bool:
-    """
-    Need to parm:
-        Ipaddress and config, timestamp generated automatically
-    return
-        None
-    """
-    # We form a request to the database and pass the IP address and device configuration
-    device_id = get_device_id(ipaddress=ipaddress)
-    if device_id is None:
-        logger.error(f"Device not found in DB for IP: {ipaddress}")
-        return False
-
+def write_config(device_id: int, ipaddress: str, config: str, timestamp: str) -> bool:
+    """Save only if the inventory still matches the device we polled."""
     try:
-        device_id_value = device_id[0]
-    except (IndexError, TypeError, KeyError):
-        logger.error(f"Invalid device_id for IP: {ipaddress}")
-        return False
-
-    config_entry = Configs(
-        device_ip=ipaddress,
-        device_config=config,
-        device_id=device_id_value,
-        timestamp=timestamp,
-    )
-
-    try:
-        db.session.add(config_entry)
+        device = (
+            db.session.query(Devices.id)
+            .filter_by(id=device_id, device_ip=ipaddress)
+            .with_for_update()
+            .first()
+        )
+        if device is None:
+            db.session.rollback()
+            logger.warning(
+                "Device %s removed or address changed during backup", device_id
+            )
+            return False
+        db.session.add(
+            Configs(
+                device_ip=ipaddress,
+                device_config=config,
+                device_id=device_id,
+                timestamp=timestamp,
+            )
+        )
         db.session.commit()
         db.session.close()
         logger.info(f"Config for {ipaddress} successfully saved to DB")

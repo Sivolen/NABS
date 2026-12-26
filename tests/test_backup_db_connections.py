@@ -29,7 +29,7 @@ class TestCustomBackup(unittest.TestCase):
         if rollback_error:
             db.session.rollback.side_effect = rollback_error
         task = MagicMock()
-        task.host.name = "sw1"
+        task.host.name = "5"
         task.run.side_effect = lambda *a, **kw: (
             events.append("ssh"),
             MagicMock(result="config text"),
@@ -84,7 +84,7 @@ class TestBackupTask(unittest.TestCase):
         events, db = recorder()
         task = MagicMock()
         task.host.hostname = "10.0.0.1"
-        task.host.name = "sw1"
+        task.host.name = "5"
 
         def fake_backup(**kw):
             events.append("ssh")
