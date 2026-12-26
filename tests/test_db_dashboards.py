@@ -19,6 +19,9 @@ from app.models import (
     GroupPermission,
 )
 from app.modules.dbutils.db_dashboards import get_dashboard_summary
+from app.modules.dbutils.db_validation import enrich_device_validation
+from app.models import ValidationResult
+from sqlalchemy import event
 
 
 class TestDBDashboards(unittest.TestCase):
@@ -31,9 +34,11 @@ class TestDBDashboards(unittest.TestCase):
             GroupPermission,
             AssociatingDevice,
             DeviceValidation,
+            ValidationResult,
         ):
             model.__table__.create(engine)
         session = Session(engine)
+        self.session = session
         self.addCleanup(session.close)
         patcher = patch(
             "app.modules.dbutils.db_dashboards.db", SimpleNamespace(session=session)
@@ -173,6 +178,31 @@ class TestDBDashboards(unittest.TestCase):
         superadmin = self.summary(rights="sadmin")
         self.assertEqual(superadmin["total"], 6)
         self.assertEqual(superadmin["validation"]["failed"], 1)
+
+    def test_inventory_loads_only_latest_visible_rules_in_two_queries(self):
+        failed = self.session.query(DeviceValidation).filter_by(device_id=3).one()
+        self.session.add(
+            ValidationResult(
+                device_validation_id=failed.id, rule_id=1, passed=False, rule_name="ACL"
+            )
+        )
+        self.session.commit()
+        rows = [{"device_id": i} for i in range(1, 501)]
+        queries = []
+        event.listen(
+            self.session.get_bind(),
+            "before_cursor_execute",
+            lambda *args: queries.append(1),
+        )
+        with patch(
+            "app.modules.dbutils.db_validation.db",
+            SimpleNamespace(session=self.session),
+        ):
+            enrich_device_validation(rows)
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(rows[0]["validation_status"], "passed")
+        self.assertEqual(rows[2]["validation_failed_rules"], "ACL")
+        self.assertEqual(rows[-1]["validation_status"], "none")
 
     def test_unknown_membership_fails_closed(self):
         summary = self.summary(user_id=None)

@@ -35,10 +35,10 @@ from app.modules.dbutils.db_groups import (
     get_user_group,
 )
 from app.modules.dbutils.db_validation import (
-    get_device_validation_status,
+    enrich_device_validation,
     get_all_validation_profiles,
 )
-from app.models import DeviceBackupJob, ValidationResult
+from app.models import DeviceBackupJob
 from app.modules.backup_jobs import PENDING_STATES, job_deadline
 from app.modules.dbutils.db_users_permission import get_associate_user_group
 from app.modules.upload_config import process_uploaded_config
@@ -366,23 +366,7 @@ def devices():
         devices_table = get_devices_by_rights(user_id=session["user_id"])
         user_groups = get_associate_user_group(user_id=session["user_id"])
 
-    # Enrich devices with validation status
-    for device in devices_table:
-        device_id = device.get("device_id")
-        if device_id:
-            val_status = get_device_validation_status(device_id)
-            device["validation_status"] = val_status.status if val_status else "none"
-            device["validation_id"] = val_status.id if val_status else None
-            device["validation_enabled"] = device.get("validation_enabled", True)
-            if val_status and val_status.status == "failed":
-                failed = ValidationResult.query.filter_by(
-                    device_validation_id=val_status.id, passed=False
-                ).all()
-                device["validation_failed_rules"] = ", ".join(
-                    r.rule_name for r in failed if r.rule_name
-                )
-            else:
-                device["validation_failed_rules"] = None
+    enrich_device_validation(devices_table)
 
     pending_backup_ids = {
         job.device_id
