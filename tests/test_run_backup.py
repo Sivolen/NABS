@@ -124,6 +124,26 @@ class TestNotificationSelection(unittest.TestCase):
             run_backup()
             return send
 
+    def test_busy_devices_never_count_as_a_complete_run(self):
+        with patch("app.modules.bulk_backup.finish_backup_run") as finish:
+            self.report(
+                [{"skipped": True, "connection_status": "Backup already running"}]
+            )
+            finish.assert_called_once_with(1, "partial", 1, 0)
+
+    def test_busy_batch_is_refused_before_creating_history(self):
+        from concurrent.futures import Future
+        from app.modules.backup_lock import device_backup_lock
+
+        with device_backup_lock("bulk") as active, patch(
+            "app.modules.bulk_backup.begin_backup_run"
+        ) as begin:
+            self.assertTrue(active)
+            ready = Future()
+            run_backup(ready)
+            self.assertFalse(ready.result(timeout=1))
+            begin.assert_not_called()
+
     def test_disabled_first_and_unchanged_devices_do_not_trigger_email(self):
         send = self.report(
             [

@@ -7,6 +7,7 @@ from nornir.core.task import AggregatedResult
 from nornir_utils.plugins.functions import print_result
 
 from app import app, logger
+from app.modules.backup_lock import device_backup_lock
 from app.modules.backup_service import backup_config_on_db, backup_task_data
 from app.modules.dbutils.db_users import get_notification_recipients
 from app.modules.dbutils.db_scheduler import begin_backup_run, finish_backup_run
@@ -17,7 +18,23 @@ import config
 drivers = Helpers(conn_timeout=config.conn_timeout)
 
 
-def run_backup() -> None:
+def run_backup(started=None) -> None:
+    """Reserve the batch before acknowledging a web request or recording a run."""
+    try:
+        with device_backup_lock("bulk") as acquired:
+            if started is not None:
+                started.set_result(acquired)
+            if not acquired:
+                logger.info("Bulk backup already running")
+                return
+            _run_backup()
+    except Exception as error:
+        if started is not None and not started.done():
+            started.set_exception(error)
+        raise
+
+
+def _run_backup() -> None:
     """The main backup process: polling devices, collecting changes and errors, and sending a report."""
     with app.app_context():
         run_id = begin_backup_run()
@@ -82,7 +99,10 @@ def run_backup() -> None:
         )
         total = total_devices
         failed = len(failed_devices)
-        status = "errors" if failed else "completed"
+        busy = any(
+            item["reason"] == "Backup already running" for item in skipped_devices
+        )
+        status = "partial" if busy else ("errors" if failed else "completed")
 
         # Outputting results to the console (for debugging)
         print_result(result, vars=["stdout"])  # type: ignore

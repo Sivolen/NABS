@@ -147,7 +147,7 @@
                 <div class="small text-muted mt-2">Automatic backups are off.</div>
                 {% endif %}
                 {% if session.rights == 'sadmin' %}
-                <button class="btn btn-sm btn-outline-primary mt-3" id="runBackupNowBtn" type="button" data-url="{{ url_for('run_backup_now') }}">
+                <button class="btn btn-sm btn-outline-primary mt-3" id="runBackupNowBtn" data-bulk-backup="dashboard-backup-message" type="button" data-url="{{ url_for('run_backup_now') }}">
                     <i class="bi bi-play-fill" aria-hidden="true"></i> Run backup now
                 </button>
                 <p class="small mt-2 mb-0" id="dashboard-backup-message" role="status" hidden></p>
@@ -278,29 +278,6 @@
 {% endif %}
 
 {% if session.rights == 'sadmin' %}
-<script>
-    const backupButton = document.getElementById('runBackupNowBtn');
-    const backupMessage = document.getElementById('dashboard-backup-message');
-    backupButton.addEventListener('click', async () => {
-        if (!confirm('Start a backup for all enabled devices?')) return;
-        backupButton.disabled = true;
-        backupMessage.hidden = false;
-        backupMessage.className = 'small mt-2 mb-0 text-muted';
-        backupMessage.textContent = 'Requesting backup…';
-        try {
-            const response = await fetch(backupButton.dataset.url, {method: 'POST'});
-            const data = await response.json();
-            if (!response.ok || data.status !== 'started') {
-                throw new Error(data.error || 'Could not start the backup.');
-            }
-            backupMessage.textContent = 'Backup started. Check logs for details.';
-        } catch (error) {
-            backupMessage.classList.replace('text-muted', 'text-danger');
-            backupMessage.textContent = error.message;
-        } finally {
-            backupButton.disabled = false;
-        }
-    });
-</script>
+{% include '_run_backup.html' %}
 {% endif %}
 {% endblock %}

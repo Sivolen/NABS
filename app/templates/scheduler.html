@@ -96,7 +96,7 @@
         {% endif %}
         <h6 class="mt-3"><i class="bi bi-clock-history"></i> Last bulk backup</h6>
         {% if last_run %}
-        {% set run_labels = {'running': 'Started; completion not recorded', 'completed': 'Completed', 'errors': 'Completed with device errors', 'failed': 'Failed'} %}
+        {% set run_labels = {'partial': 'Incomplete: some devices were busy', 'running': 'Started; completion not recorded', 'completed': 'Completed', 'errors': 'Completed with device errors', 'failed': 'Failed'} %}
         <div class="d-flex flex-wrap gap-3 mb-3 align-items-center">
             <span class="badge {% if last_run.status == 'completed' %}text-bg-success{% elif last_run.status in ('failed', 'errors') %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ run_labels.get(last_run.status, last_run.status) }}</span>
             <span>Started: {{ last_run.started_at }}</span>
@@ -106,33 +106,15 @@
         {% else %}
         <p class="text-muted">No bulk backup result recorded yet.</p>
         {% endif %}
-        <button class="btn btn-outline-primary" type="button" id="scheduler-run-now" data-url="{{ url_for('run_backup_now') }}"><i class="bi bi-play-circle"></i> Run backup now</button>
+        <button class="btn btn-outline-primary" type="button" id="scheduler-run-now" data-bulk-backup="scheduler-run-message" data-url="{{ url_for('run_backup_now') }}"><i class="bi bi-play-circle"></i> Run backup now</button>
         <span class="small ms-2" id="scheduler-run-message" role="status"></span>
     </div>
 </div>
 
+{% include '_run_backup.html' %}
 <script src="{{ url_for('static', filename='js/scheduler_schedule.js') }}"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        SchedulerSchedule.init();
-        const run = document.getElementById('scheduler-run-now');
-        const message = document.getElementById('scheduler-run-message');
-        run.addEventListener('click', async () => {
-            if (!confirm('Start a backup for all enabled devices?')) return;
-            run.disabled = true;
-            message.textContent = 'Requesting backup…';
-            try {
-                const response = await fetch(run.dataset.url, {method: 'POST'});
-                const data = await response.json();
-                if (!response.ok || data.status !== 'started') throw new Error(data.error || 'Could not start backup.');
-                message.textContent = 'Backup started. Check logs for details.';
-            } catch (error) {
-                message.textContent = error.message;
-            } finally {
-                run.disabled = false;
-            }
-        });
-    });
+    document.addEventListener('DOMContentLoaded', () => SchedulerSchedule.init());
 
     // Bootstrap validation (опционально, для форм)
     (function() {
