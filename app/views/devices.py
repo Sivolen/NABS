@@ -1,5 +1,3 @@
-import collections
-
 import napalm
 import netmiko
 
@@ -34,6 +32,7 @@ from app.modules.dbutils.db_devices import (
 )
 from app.modules.dbutils.db_groups import (
     get_all_devices_group,
+    get_user_group,
 )
 from app.modules.dbutils.db_validation import (
     get_device_validation_status,
@@ -41,13 +40,7 @@ from app.modules.dbutils.db_validation import (
 )
 from app.models import DeviceBackupJob, ValidationResult
 from app.modules.backup_jobs import PENDING_STATES, job_deadline
-from app.modules.dbutils.db_users_permission import (
-    get_associate_user_group,
-    create_associate_device_group,
-    convert_user_group_in_association_id,
-    get_association_user_and_device,
-    delete_associate_by_list,
-)
+from app.modules.dbutils.db_users_permission import get_associate_user_group
 from app.modules.upload_config import process_uploaded_config
 from app.utils import check_ip
 from app import app, db, logger
@@ -164,6 +157,8 @@ def _add_device_from_form():
     if None in user_groups:
         flash("Choose valid user groups", "warning")
         return redirect(url_for("devices"))
+    if not all(is_group_allowed_for_user(group, session) for group in user_groups):
+        return _refuse("assign a foreign user group")
     credentials_id = parse_id(request.form.get("add_credentials_profile"))
     group_id = parse_id(request.form.get("device_group"))
     ssh_port = parse_id(request.form.get("add_port"))
@@ -220,7 +215,11 @@ def _add_device_from_form():
         )
         flash("The IP address is incorrect", "warning")
         return redirect(url_for("devices"))
-    result = add_device(**page_data)
+    result = add_device(
+        user_groups=set(user_groups),
+        group_editor_id=None if session["rights"] == "sadmin" else session["user_id"],
+        **page_data,
+    )
     if not result:
         logger.info(
             f"Adding a new device {page_data['ipaddress']} by user"
@@ -233,23 +232,6 @@ def _add_device_from_form():
             ),
             "danger",
         )
-        return redirect(url_for("devices"))
-    if user_groups:
-        device_row = get_device_id(ipaddress=page_data["ipaddress"])
-        if not device_row:
-            flash("Device was added, but user groups could not be assigned", "warning")
-            return redirect(url_for("devices"))
-        device_id = device_row[0]
-        for group_id in user_groups:
-            group_result = create_associate_device_group(
-                device_id=int(device_id),
-                user_group_id=int(group_id),
-            )
-            if not group_result:
-                flash(
-                    "An error occurred while adding the user group",
-                    "danger",
-                )
         return redirect(url_for("devices"))
     logger.info(f"User: {session['user']} added a new device {page_data['ipaddress']}")
     flash("The device has been added", "success")
@@ -304,6 +286,8 @@ def _edit_device_from_form():
             "warning",
         )
         return redirect(url_for("devices"))
+    if not all(is_group_allowed_for_user(group, session) for group in edit_user_group):
+        return _refuse("assign a foreign user group")
     if not _credentials_allowed(credentials_id):
         return _refuse(f"edit device {device_id}")
     page_data = {
@@ -344,49 +328,20 @@ def _edit_device_from_form():
         return redirect(url_for("devices"))
 
     # Update device data
-    result = update_device(**page_data)
+    result = update_device(
+        user_groups=set(edit_user_group),
+        group_editor_id=None if session["rights"] == "sadmin" else session["user_id"],
+        **page_data,
+    )
 
     if not result:
         logger.info(f"Update device error {page_data['new_ipaddress']}")
         flash("Update device error", "warning")
         return redirect(url_for("devices"))
 
-    if not _update_device_groups(device_id, edit_user_group):
-        logger.warning(
-            "Device %s updated, but updating its user groups failed", device_id
-        )
-        flash("The device has been updated, but updating user groups failed", "warning")
-        return redirect(url_for("devices"))
     logger.info("The device %s has been updated", page_data["new_ipaddress"])
     flash("The device has been updated", "success")
     return redirect(url_for("devices"))
-
-
-def _update_device_groups(device_id, user_groups):
-    old_ids = get_association_user_and_device(
-        user_id=session["user_id"], device_id=device_id
-    )
-    if old_ids is None:
-        return False
-    if user_groups:
-        selected_ids = convert_user_group_in_association_id(
-            user_id=session["user_id"],
-            device_id=device_id,
-            user_groups_list=user_groups,
-        )
-        if selected_ids is None:
-            return False
-        if collections.Counter(old_ids) == collections.Counter(selected_ids) and len(
-            user_groups
-        ) == len(old_ids):
-            return True
-    if old_ids and not delete_associate_by_list(associate_id=old_ids):
-        return False
-    results = [
-        create_associate_device_group(device_id=device_id, user_group_id=group)
-        for group in user_groups
-    ]
-    return all(results)
 
 
 @check_auth
@@ -406,7 +361,7 @@ def devices():
     # Render template if get request
     if session["rights"] == "sadmin":
         devices_table = get_devices_env()
-        user_groups = get_associate_user_group(user_id=session["user_id"])
+        user_groups = get_user_group()
     else:
         devices_table = get_devices_by_rights(user_id=session["user_id"])
         user_groups = get_associate_user_group(user_id=session["user_id"])

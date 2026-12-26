@@ -1,6 +1,7 @@
 # from sqlalchemy import text
 from sqlalchemy.sql import text
 from app.models import Devices
+from app.modules.dbutils.db_users_permission import set_device_groups
 from app import db, logger
 from app.modules.dbutils.db_drivers import lock_custom_driver
 
@@ -46,6 +47,8 @@ def add_device(
     ssh_port: int,
     credentials_id: int,
     is_enabled: bool,
+    user_groups: set[int],
+    group_editor_id: int | None,
     custom_drivers_switch: bool = False,
 ) -> bool:
     """
@@ -71,9 +74,9 @@ def add_device(
             credentials_id=credentials_id,
             is_enabled=is_enabled,
         )
-        # Sending data in BD
         db.session.add(data)
-        # Apply changing
+        db.session.flush()
+        set_device_groups(data.id, user_groups, group_editor_id)
         db.session.commit()
         return True
     except Exception as update_db_error:
@@ -110,7 +113,6 @@ def update_device_credentials(
         if device_data.credentials_id != credentials_id:
             device_data.credentials_id = credentials_id
 
-        # Apply changing
         db.session.commit()
         return True
     except Exception as update_db_error:
@@ -303,7 +305,7 @@ def get_device_user_group(device_id: int) -> list:
 
         parameters = {"device_id": device_id}
         user_groups = db.session.execute(slq_request, parameters).fetchall()
-        return [user_group[1] for user_group in user_groups]
+        return [user_group[0] for user_group in user_groups]
     except Exception as get_sql_error:
         # If an error occurs as a result of writing to the DB,
         # then rollback the DB and write a message to the log
@@ -379,7 +381,6 @@ def update_driver_switch_status(switch_status: bool, device_id: int):
         # Getting device data from db
         driver_data = db.session.query(Devices).filter_by(id=int(device_id)).first()
         driver_data.custom_drivers_switch = switch_status
-        # Apply changing
         db.session.commit()
         return True
 

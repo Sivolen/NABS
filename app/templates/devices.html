@@ -732,7 +732,7 @@ function getDeviceData(device_id) {
             const value = item[valueKey];
             const text = item[textKey];
             const selected = isMulti
-                ? selectedValues.includes(item[textKey])
+                ? selectedValues.includes(value)
                 : item[valueKey] == selectedValues; // Compare by valueKey
 
             $select.append(new Option(text, value, selected, selected));

@@ -206,6 +206,17 @@ class TestDevicesPageGuards(unittest.TestCase):
             self.client.post("/devices", data=self.EDIT)
         self.assert_nothing_changed()
 
+    def test_admin_cannot_assign_foreign_access_groups(self):
+        logged_in(self.client, "admin", [10])
+        self.group_ok.side_effect = lambda group, session: group == 10
+        with own_device():
+            for data, field in [
+                (self.ADD, "add_user_groups"),
+                (self.EDIT, "user-group"),
+            ]:
+                self.client.post("/devices", data={**data, field: ["10", "20"]})
+                self.assert_nothing_changed()
+
     def test_admin_cannot_edit_a_device_of_other_groups(self):
         logged_in(self.client, "admin", [10])
         with foreign_device():

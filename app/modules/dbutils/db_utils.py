@@ -1,4 +1,5 @@
 from sqlalchemy import text
+from app.modules.dbutils.db_users_permission import set_device_groups
 
 from app.models import Configs, Devices, AssociatingDevice, DeviceBackupJob
 from app import db, logger
@@ -332,6 +333,8 @@ def update_device(
     ssh_port: int,
     credentials_id: int,
     is_enabled: bool,
+    user_groups: set[int],
+    group_editor_id: int | None,
     validation_profile_id: int = 0,
     custom_drivers_switch: bool = False,
 ) -> bool:
@@ -352,34 +355,23 @@ def update_device(
         if custom_drivers_switch and lock_custom_driver(int(connection_driver)) is None:
             db.session.rollback()
             return False
-        device_data = db.session.query(Devices).filter_by(id=int(device_id)).first()
+        device_data = (
+            db.session.query(Devices).filter_by(id=device_id).with_for_update().one()
+        )
         device_data.custom_drivers_switch = custom_drivers_switch
-        if device_data.device_hostname != hostname:
-            device_data.device_hostname = hostname
+        device_data.device_hostname = hostname
         if device_data.device_ip != new_ipaddress:
             device_data.device_ip = new_ipaddress
-            configs_data = db.session.query(Configs).filter_by(device_id=int(device_id))
-            for config_data in configs_data:
-                config_data.device_ip = new_ipaddress
-        if device_data.connection_driver != connection_driver:
-            device_data.connection_driver = connection_driver
-
-        if device_data.group_id != group_id:
-            device_data.group_id = group_id
-
-        if device_data.ssh_port != ssh_port:
-            device_data.ssh_port = ssh_port
-
-        if device_data.credentials_id != credentials_id:
-            device_data.credentials_id = credentials_id
-        #
+            db.session.query(Configs).filter_by(device_id=device_id).update(
+                {Configs.device_ip: new_ipaddress}, synchronize_session=False
+            )
+        device_data.connection_driver = connection_driver
+        device_data.group_id = group_id
+        device_data.ssh_port = ssh_port
+        device_data.credentials_id = credentials_id
         device_data.is_enabled = is_enabled
-        if validation_profile_id and validation_profile_id > 0:
-            device_data.validation_profile_id = validation_profile_id
-        else:
-            device_data.validation_profile_id = None
-
-        # Apply changing
+        device_data.validation_profile_id = validation_profile_id or None
+        set_device_groups(device_id, user_groups, group_editor_id)
         db.session.commit()
         return True
     except Exception as update_db_error:
