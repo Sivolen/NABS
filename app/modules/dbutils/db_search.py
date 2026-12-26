@@ -2,7 +2,7 @@ from sqlalchemy import text
 from app import db, logger
 
 
-def search_in_db(request_data: str, user_id: int) -> list:
+def search_in_db(request_data: str, user_id: int) -> list | None:
     """
     Поиск по конфигам с учётом прав пользователя.
     Возвращает список результатов (каждая запись – словарь).
@@ -24,7 +24,7 @@ def search_in_db(request_data: str, user_id: int) -> list:
                        greatest(250, char_length(:search) + 240) AS snippet_length
                 FROM configs
                 LEFT JOIN devices ON devices.id = configs.device_id
-                WHERE device_config ILIKE '%' || :search || '%'
+                WHERE strpos(lower(device_config), lower(:search)) > 0
                   AND EXISTS (
                       SELECT 1 FROM associating_device
                       JOIN group_permission ON group_permission.user_group_id = associating_device.user_group_id
@@ -64,6 +64,6 @@ def search_in_db(request_data: str, user_id: int) -> list:
             )
         return results
 
-    except Exception as e:
-        logger.error(f"Search error: {e}")
-        return []
+    except Exception as error:
+        logger.error("Configuration search failed (%s)", type(error).__name__)
+        return None

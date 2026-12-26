@@ -101,6 +101,8 @@
 
             if (response.ok && data.success) {
                 displayResults(data.data, query);
+            } else if (response.status >= 500) {
+                throw new Error('Configuration search failed.');
             } else {
                 // Показываем сообщение об отсутствии результатов
                 resultsContainer.innerHTML = `
