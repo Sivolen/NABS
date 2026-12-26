@@ -32,7 +32,7 @@ from app.modules.dbutils.db_utils import (
     update_device_env,
     update_device_status,
 )
-from app.modules.differ import diff_changed, get_diff_summary
+from app.modules.differ import configs_equal, get_diff_summary
 from app.modules.helpers import Helpers
 from app.modules.validators import driver_commands
 from app.modules.validation.runner import run_validation
@@ -453,7 +453,9 @@ def _backup_device(task, ipaddress, device_id, timestamp):
         "timestamp": timestamp,
         "connection_status": "Ok",
     }
-    changed = not last_config or not diff_changed(candidate_config, last_config_content)
+    changed = not last_config or not configs_equal(
+        candidate_config, last_config_content
+    )
     if changed and not write_config(
         device_id=device_id,
         ipaddress=ipaddress,

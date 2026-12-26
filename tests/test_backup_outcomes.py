@@ -5,6 +5,37 @@ from unittest.mock import MagicMock, patch
 from app.modules import backup_service as service
 
 
+from app.modules import upload_config as upload
+
+
+class TestUploadedConfig(unittest.TestCase):
+    def test_only_new_versions_update_the_environment(self):
+        for reference, key in [
+            (None, "no_previous"),
+            ({"last_config": ""}, "no_previous"),
+            ({"last_config": "old"}, "changed"),
+            ({"last_config": "new  "}, "no_changes"),
+        ]:
+            with self.subTest(reference=reference), patch.multiple(
+                upload,
+                get_device_is_enabled=MagicMock(return_value=True),
+                get_device_setting=MagicMock(return_value={"device_ip": "192.0.2.1"}),
+                get_last_env_for_device=MagicMock(return_value={}),
+                get_driver_switch_status=MagicMock(return_value=False),
+                get_last_config_for_device=MagicMock(return_value=reference),
+                write_config=MagicMock(return_value=True),
+                update_device_env=MagicMock(),
+            ):
+                result = upload.process_uploaded_config(123, "new")
+                self.assertTrue(result[key])
+                self.assertEqual(
+                    upload.write_config.call_count, int(key != "no_changes")
+                )
+                self.assertEqual(
+                    upload.update_device_env.call_count, upload.write_config.call_count
+                )
+
+
 class TestBackupOutcomes(unittest.TestCase):
     def call_backup(self, candidate, *, saved=True, reference="old config"):
         mocks = {

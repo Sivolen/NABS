@@ -14,12 +14,12 @@ class TestBackuper(unittest.TestCase):
     @patch("app.modules.backup_service.update_device_env")
     @patch("app.modules.backup_service.get_last_config_for_device")
     @patch("app.modules.backup_service.write_config")
-    @patch("app.modules.backup_service.diff_changed")
+    @patch("app.modules.backup_service.configs_equal")
     @patch("app.modules.backup_service.get_diff_summary")
     def test_backup_with_change(
         self,
         mock_get_diff_summary,
-        mock_diff_changed,
+        mock_configs_equal,
         mock_write_config,
         mock_get_last_config,
         mock_update_device_env,
@@ -42,7 +42,7 @@ class TestBackuper(unittest.TestCase):
             "config": "new config",
         }
         mock_get_last_config.return_value = {"last_config": "old config"}
-        mock_diff_changed.return_value = False  # конфиги разные
+        mock_configs_equal.return_value = False  # конфиги разные
         mock_get_diff_summary.return_value = ("diff line1\ndiff line2", False)
 
         # Вызов функции
@@ -61,10 +61,10 @@ class TestBackuper(unittest.TestCase):
     @patch("app.modules.backup_service.update_device_env")
     @patch("app.modules.backup_service.get_last_config_for_device")
     @patch("app.modules.backup_service.write_config")
-    @patch("app.modules.backup_service.diff_changed")
+    @patch("app.modules.backup_service.configs_equal")
     def test_backup_without_change(
         self,
-        mock_diff_changed,
+        mock_configs_equal,
         mock_write_config,
         mock_get_last_config,
         mock_update_device_env,
@@ -86,7 +86,7 @@ class TestBackuper(unittest.TestCase):
             "config": "same config",
         }
         mock_get_last_config.return_value = {"last_config": "same config"}
-        mock_diff_changed.return_value = True  # конфиги одинаковые
+        mock_configs_equal.return_value = True  # конфиги одинаковые
 
         result = backup_config_on_db(mock_task)
 

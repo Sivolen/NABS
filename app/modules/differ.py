@@ -18,7 +18,7 @@ def get_diff_summary(
     return "\n".join(diff_lines), truncated
 
 
-def diff_changed(config1: str, config2: str) -> bool:
+def configs_equal(config1: str, config2: str) -> bool:
     if config1 == config2:
         return True
     lines1 = config1.splitlines()
