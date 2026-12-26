@@ -487,131 +487,6 @@ $(function () {
 });
 </script>
 <script>
-  function getDeviceData1(device_id) {
-    var server_data = {
-      device_id: device_id,
-    };
-    $.ajax({
-      type: "POST",
-      url: "/device_settings/",
-      data: JSON.stringify(server_data),
-      contentType: "application/json",
-      dataType: "json",
-      // async : false,
-      success: function(result) {
-        if (result["status"] != "none") {
-          $("#ModalDeviceSettingLabel").html(result["device_hostname"] + ": " + "(" + result["device_ipaddress"] + ")");
-          //
-          $("#device-group").children().remove().end();
-          for (let group in result["devices_group"]) {
-            if (result["devices_group"][group]["group_name"] == result["device_group"]) {
-              $("#device-group").append(new Option(result["devices_group"][group]["group_name"], result["devices_group"][group]["devices_group_id"], true, true));
-            } else {
-              $("#device-group").append(new Option(result["devices_group"][group]["group_name"], result["devices_group"][group]["devices_group_id"]));
-            }
-          }
-          // is enabled switch
-          if (result["is_enabled"] == true) {
-            document.getElementById("flexSwitchCheckChecked").setAttribute("checked", "checked");
-          } else {
-            document.getElementById("flexSwitchCheckChecked").removeAttribute("checked");
-          }
-          //
-          $("#hostname").val(result["device_hostname"]);
-          $("#ipaddress").val(result["device_ipaddress"]);
-          //
-          //$("#platform").children().remove().end();
-          //for (let driver_count in result["drivers"]) {
-          //  if (result["drivers"][driver_count]["driver"] == result["device_driver"]) {
-          //    $("#platform").append(new Option(result["drivers"][driver_count]["name"], result["drivers"][driver_count]["driver"], true, true));
-          //  } else {
-          //    $("#platform").append(new Option(result["drivers"][driver_count]["name"], result["drivers"][driver_count]["driver"]));
-          //  }
-          //}
-          //
-          $("#credentials_profile").children().remove().end();
-          for (let credentials_count in result["credentials_profiles"]) {
-            if (result["credentials_profiles"][credentials_count]["credentials_id"] == result["credentials_id"]) {
-              $("#credentials_profile").append(new Option(result["credentials_profiles"][credentials_count]["credentials_name"], result["credentials_profiles"][credentials_count]["credentials_id"], true, true));
-            } else {
-              $("#credentials_profile").append(new Option(result["credentials_profiles"][credentials_count]["credentials_name"], result["credentials_profiles"][credentials_count]["credentials_id"]));
-            }
-          }
-          //
-          $("#port").val(result["ssh_port"]);
-          //
-          let select = $("#user-group");
-          select.find("option").remove(); // remove all options
-          select.selectpicker("destroy"); // temporary patch!
-          select.selectpicker(); // temporary patch!
-          for (let group in result["user_groups"]) {
-            if (result["user_group"].includes(result["user_groups"][group]["user_group_name"])) {
-              $("#user-group").append(new Option(result["user_groups"][group]["user_group_name"], result["user_groups"][group]["user_group_id"], true, true));
-            } else {
-              $("#user-group").append(new Option(result["user_groups"][group]["user_group_name"], result["user_groups"][group]["user_group_id"]));
-            }
-          }
-          $("#user-group").selectpicker("refresh");
-          //
-          let platform = $("#platform");
-          //platform.find("option").remove(); // remove all options
-          platform.find("optgroup[label='Napalm Drivers']").remove(); // remove all options
-          platform.find("optgroup[label='Custom Drivers']").remove(); // remove all options
-          platform.selectpicker("destroy"); // temporary patch!
-          platform.selectpicker(); // temporary patch!
-          //
-          var napalmOptgroup = document.createElement("optgroup");
-              napalmOptgroup.label = "Napalm Drivers";
-              napalmOptgroup.setAttribute("data-max-options", "2");
-          //
-          for (let napalm_driver_count in result["drivers"]) {
-            let option = document.createElement("option");
-            option.value = result["drivers"][napalm_driver_count]["driver"];
-            option.text = result["drivers"][napalm_driver_count]["name"];
-            if (result["drivers"][napalm_driver_count]["driver"] == result["device_driver"]) {
-              option.selected = true;
-            }
-            napalmOptgroup.appendChild(option);
-          }
-          //
-          var customOptgroup = document.createElement("optgroup");
-              customOptgroup.label = "Custom Drivers";
-              customOptgroup.setAttribute("data-max-options", "2");
-          //
-          for (let custom_driver_count in result["custom_drivers"]) {
-            let option = document.createElement("option");
-              option.value = "custom_" + result["custom_drivers"][custom_driver_count]["custom_drivers_id"];
-              option.text = result["custom_drivers"][custom_driver_count]["drivers_vendor"] + " " + result["custom_drivers"][custom_driver_count]["drivers_model"];
-              option.setAttribute("data-subtext", "Author: " + result["custom_drivers"][custom_driver_count]["drivers_name"]);
-
-            if (result["custom_drivers"][custom_driver_count]["custom_drivers_id"] == result["device_driver"]) {
-              //platform.find("optgroup[label='Custom Drivers']").append(new Option(result["custom_drivers"][custom_driver_count]["drivers_vendor"], "custom_" + result["custom_drivers"][custom_driver_count]["custom_drivers_id"], true, true));
-              option.selected = true;
-            }
-            customOptgroup.appendChild(option);
-          }
-          platform.append(napalmOptgroup);
-          platform.append(customOptgroup);
-          platform.selectpicker("refresh");
-          //
-          $("#edit_device_btn").val(device_id);
-          $("#del_device_btn").val(device_id);
-          //$("#modal-body").html(modal_body);
-          if (result["status"] == "none") {
-            //show toasts param
-            var toastLiveExample = document.getElementById("liveToast");
-            var toast = new bootstrap.Toast(toastLiveExample);
-            toast.show();
-            // show toasts
-            document.getElementById("number-of-changes").innerHTML = result["status"];
-            document.getElementById("toasts_strong").innerHTML = "Config";
-          }
-        }
-      },
-    });
-  }
-</script>
-<script>
 let deviceSettingsRequest = 0;
 $("#ModalDeviceSetting").on("hide.bs.modal", () => { deviceSettingsRequest++; });
 
@@ -677,8 +552,7 @@ function getDeviceData(device_id) {
             result.user_groups,
             "user_group_name",
             "user_group_id",
-            result.user_group,
-            true
+            result.user_group
         );
 
         updatePlatformSelect(
@@ -725,61 +599,23 @@ function getDeviceData(device_id) {
         });
     }
 
-    function updateSelectPicker($select, data, textKey, valueKey, selectedValues, isMulti = false) {
+    function updateSelectPicker($select, data, textKey, valueKey, selectedValues) {
         $select.selectpicker("destroy").empty();
 
         data.forEach(item => {
             const value = item[valueKey];
             const text = item[textKey];
-            const selected = isMulti
-                ? selectedValues.includes(value)
-                : item[valueKey] == selectedValues; // Compare by valueKey
+            const selected = selectedValues.includes(value); // Compare by valueKey
 
             $select.append(new Option(text, value, selected, selected));
         });
 
         $select.selectpicker({
             liveSearch: true,
-            multiple: isMulti,
-            actionsBox: isMulti,
-            selectedTextFormat: isMulti ? "count > 2" : "static",
+            multiple: true,
+            actionsBox: true,
+            selectedTextFormat: "count > 2",
             showSubtext: true
-        });
-    }
-
-    function updatePlatformSelect1($select, drivers, customDrivers, selectedDriver) {
-        $select.selectpicker("destroy").empty();
-
-        const createOptGroup = (label, items, isCustom = false) => {
-            const group = document.createElement("optgroup");
-            group.label = label;
-            group.dataset.maxOptions = 2;
-
-            items.forEach(item => {
-                const value = isCustom ? item.custom_drivers_id : item.driver;
-                const text = isCustom
-                    ? `${item.drivers_vendor} ${item.drivers_model}`
-                    : item.name;
-
-                const option = new Option(text, value);
-                option.selected = (value == selectedDriver);
-
-                if (isCustom) {
-                    option.dataset.subtext = `Author: ${item.drivers_name}`;
-                }
-
-                group.appendChild(option);
-            });
-            return group;
-        };
-
-        $select.append(createOptGroup("Napalm Drivers", drivers));
-        $select.append(createOptGroup("Custom Drivers", customDrivers, true));
-
-        $select.selectpicker({
-            liveSearch: true,
-            showSubtext: true,
-            dropupAuto: false
         });
     }
 
