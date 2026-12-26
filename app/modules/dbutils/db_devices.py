@@ -1,6 +1,6 @@
 # from sqlalchemy import text
 from sqlalchemy.sql import text
-from app.models import Devices
+from app.models import Devices, AssociatingDevice
 from app.modules.dbutils.db_users_permission import set_device_groups
 from app import db, logger
 from app.modules.dbutils.db_drivers import lock_custom_driver
@@ -291,28 +291,14 @@ def get_device_setting(device_id: int) -> dict:
 
 
 def get_device_user_group(device_id: int) -> list:
-    if not isinstance(device_id, int) and device_id is None:
-        return logger.info(
-            f"Get device user group for {device_id} error, device id must be an integer"
+    return [
+        group_id
+        for (group_id,) in db.session.query(AssociatingDevice.user_group_id).filter_by(
+            device_id=device_id
         )
-    try:
-        slq_request = text(
-            "select user_group.id as user_group_id, user_group.user_group_name from"
-            " user_group left join associating_device on"
-            " associating_device.user_group_id = user_group.id where"
-            " associating_device.device_id = :device_id "
-        )
-
-        parameters = {"device_id": device_id}
-        user_groups = db.session.execute(slq_request, parameters).fetchall()
-        return [user_group[0] for user_group in user_groups]
-    except Exception as get_sql_error:
-        # If an error occurs as a result of writing to the DB,
-        # then rollback the DB and write a message to the log
-        logger.info(f"getting associate error {get_sql_error}")
+    ]
 
 
-# The function gets env for all devices from database
 def get_devices_env() -> list:
     data = db.session.execute(
         text(

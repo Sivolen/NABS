@@ -75,6 +75,7 @@ def device_settings():
             else get_associate_user_group(user_id=user_id)
         )
         device_setting = get_device_setting(device_id=device_id)
+        visible_group_ids = {group["user_group_id"] for group in user_groups}
         return jsonify(
             {
                 "device_group_id": device_setting["device_group_id"],
@@ -83,7 +84,11 @@ def device_settings():
                 "device_ipaddress": device_setting["device_ip"],
                 "device_driver": device_setting["connection_driver"],
                 "ssh_port": device_setting["ssh_port"],
-                "user_group": device_setting["user_group"],
+                "user_group": [
+                    group_id
+                    for group_id in device_setting["user_group"]
+                    if group_id in visible_group_ids
+                ],
                 "credentials_id": device_setting["credentials_id"],
                 "is_enabled": device_setting["is_enabled"],
                 "validation_profile_id": device_setting.get("validation_profile_id", 0),

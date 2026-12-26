@@ -525,7 +525,7 @@ function getDeviceData(device_id) {
     })
     .done(function(result) {
         if (requestNumber !== deviceSettingsRequest) return;
-        if (!result || !result.device_ipaddress) {
+        if (!result?.device_ipaddress || !Array.isArray(result.user_group) || !Array.isArray(result.user_groups)) {
             handleError();
             return;
         }
