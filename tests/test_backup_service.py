@@ -227,7 +227,7 @@ class TestSharedBackup(unittest.TestCase):
                 self.assertIn("Prepare device (command 1)", result["connection_status"])
                 self.assertIn("fixture read timed out", result["connection_status"])
                 stored.assert_not_called()
-                status.assert_called()
+                status.assert_called_once()
 
     def test_lock_permission_error_is_reported_without_connecting(self):
         for mode in ("single", "bulk"):

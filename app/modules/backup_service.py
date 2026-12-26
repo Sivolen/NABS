@@ -239,23 +239,7 @@ def custom_backup(
             error_msg = _current_backup_error(
                 stage, connection_error, task.host.password
             )
-            logger.error(
-                f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
-            )
-            update_ok = update_device_status(
-                device_id=device_id,
-                timestamp=timestamp,
-                connection_status=error_msg,
-            )
-            if not update_ok:
-                logger.critical(f"Failed to write error status for {device_ip} to DB")
-            return {
-                "connection_status": error_msg,
-                "vendor": "Vendor not defined",
-                "model": None,
-                "last_changed": None,
-                "config": None,
-            }
+            return {"connection_status": error_msg, "config": None}
 
 
 def napalm_backup(
@@ -280,23 +264,7 @@ def napalm_backup(
             error_msg = _current_backup_error(
                 "Read config with NAPALM", connection_error, task.host.password
             )
-            logger.error(
-                f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
-            )
-            update_ok = update_device_status(
-                device_id=device_id,
-                timestamp=timestamp,
-                connection_status=error_msg,
-            )
-            if not update_ok:
-                logger.critical(f"Failed to write error status for {device_ip} to DB")
-            return {
-                "connection_status": error_msg,
-                "vendor": "Vendor not defined",
-                "model": None,
-                "last_changed": None,
-                "config": None,
-            }
+            return {"connection_status": error_msg, "config": None}
 
 
 def _close_backup_connections(host):
@@ -403,9 +371,13 @@ def _backup_device(task, ipaddress, device_id, timestamp):
             message = device_result.get("connection_status")
             if not message or message == "Ok":
                 message = "Empty configuration"
-            update_device_status(
-                device_id=device_id, timestamp=timestamp, connection_status=message
+            logger.error(
+                "Backup failed on device %s (%s): %s", device_id, ipaddress, message
             )
+            if not update_device_status(
+                device_id=device_id, timestamp=timestamp, connection_status=message
+            ):
+                logger.critical("Failed to save error status for %s", ipaddress)
             return {"connection_status": message}
 
         candidate_config, removed_notifications = remove_console_notifications(
