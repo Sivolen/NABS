@@ -943,15 +943,16 @@ function updateValidationStatus(deviceId) {
                 $viewBtn.prop('disabled', true).removeAttr('data-report-url');
             }
 
-            if (res.failed_rules && res.failed_rules.length) {
-                let html = '<div class="alert alert-danger py-2 px-3 mb-0 mt-2 small"><b>Failed rules:</b><ul class="mb-0">';
-                res.failed_rules.forEach(function(r) {
-                    html += `<li><b>${r.rule_name}</b>: ${r.message || ''}</li>`;
-                });
-                html += '</ul></div>';
-                $failedRules.html(html);
-            } else {
-                $failedRules.html('');
+            $failedRules.empty();
+            if (res.failed_rules?.length) {
+                const box = $('<div class="alert alert-danger py-2 px-3 mb-0 mt-2 small"><b>Failed rules:</b></div>');
+                const list = $('<ul class="mb-0"></ul>').appendTo(box);
+                for (const rule of res.failed_rules) {
+                    const item = $('<li>').appendTo(list);
+                    $('<b>').text(rule.rule_name).appendTo(item);
+                    item.append(document.createTextNode(': ' + (rule.message || '')));
+                }
+                $failedRules.append(box);
             }
         }
     });
@@ -982,18 +983,23 @@ function toggleValidationHistory() {
             container.innerHTML = '<span class="text-muted small">No validation runs yet.</span>';
             return;
         }
-        let html = '<table class="table table-sm mb-0"><tbody>';
-        res.history.forEach(function(h) {
-            const icon = h.status === 'passed'
-                ? '<i class="bi bi-check-circle-fill text-success"></i>'
-                : h.status === 'failed'
-                    ? '<i class="bi bi-x-circle-fill text-danger"></i>'
-                    : '<i class="bi bi-question-circle-fill text-muted"></i>';
-            html += `<tr><td>${icon}</td><td>${h.started_at || '—'}</td><td>${h.status}</td>` +
-                    `<td><a href="/validation_report/${h.id}" target="_blank">View</a></td></tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
+        const body = document.createElement("tbody");
+        for (const h of res.history) {
+            const row = body.insertRow();
+            row.insertCell().innerHTML = validationIconHtml(h.status, null);
+            row.insertCell().textContent = h.started_at || "—";
+            row.insertCell().textContent = h.status;
+            const link = document.createElement("a");
+            link.href = "/validation_report/" + encodeURIComponent(h.id);
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "View";
+            row.insertCell().append(link);
+        }
+        const table = document.createElement("table");
+        table.className = "table table-sm mb-0";
+        table.append(body);
+        container.replaceChildren(table);
     }).fail(function() {
         if (deviceId !== $("#modal_device_id").val()) return;
         container.innerHTML = '<span class="text-danger small">Failed to load history</span>';

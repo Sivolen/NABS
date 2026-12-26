@@ -434,7 +434,7 @@ function testRule() {
     if (!testConfig.trim()) {
         resultDiv.style.display = 'block';
         resultDiv.className = 'alert alert-warning';
-        resultDiv.innerHTML = 'Paste a sample config above first.';
+        resultDiv.textContent = 'Paste a sample config above first.';
         return;
     }
 
@@ -444,17 +444,12 @@ function testRule() {
         test_config: testConfig,
     }, function(response) {
         resultDiv.style.display = 'block';
-        if (response.passed) {
-            resultDiv.className = 'alert alert-success';
-            resultDiv.innerHTML = '<i class="bi bi-check-circle"></i> PASSED: ' + response.message;
-        } else {
-            resultDiv.className = 'alert alert-danger';
-            resultDiv.innerHTML = '<i class="bi bi-x-circle"></i> FAILED: ' + response.message;
-        }
+        resultDiv.className = response.passed ? 'alert alert-success' : 'alert alert-danger';
+        resultDiv.textContent = (response.passed ? 'PASSED: ' : 'FAILED: ') + response.message;
     }).fail(function(xhr) {
         resultDiv.style.display = 'block';
         resultDiv.className = 'alert alert-danger';
-        resultDiv.innerHTML = (xhr.responseJSON && xhr.responseJSON.message) || 'Test request failed';
+        resultDiv.textContent = (xhr.responseJSON && xhr.responseJSON.message) || 'Test request failed';
     });
 }
 
