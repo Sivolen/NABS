@@ -13,7 +13,6 @@ commonmark==0.9.1
 cryptocode==0.1  # only used by migrate_credentials_to_fernet.py (one-time migration), not by the running app
 cryptography==43.0.3
 deprecat==2.1.1
-differently==1.0.1
 dill==0.3.6
 distro==1.7.0
 dnspython==2.2.1

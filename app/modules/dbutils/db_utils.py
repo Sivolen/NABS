@@ -181,39 +181,6 @@ def get_last_config_for_device(device_id: int) -> dict:
         }
 
 
-# This function gets all timestamps for which there is a configuration for this device
-def get_all_cfg_timestamp_for_device(device_id: int) -> list:
-    """
-    Need to parm:
-        device_id: int
-    return
-        List or None
-    """
-    # Gets all timestamp from DB
-    data = Configs.query.order_by(
-        Configs.timestamp.desc(), Configs.id.desc()
-    ).filter_by(device_id=int(device_id))
-    # Return list minus last config timestamp
-    return [db_timestamp.timestamp for db_timestamp in data[1:]]
-
-
-# This function gets all timestamps for which there is a configuration for this device
-def get_all_cfg_timestamp_for_config_page(device_id: int) -> list:
-    """
-    Need to parm:
-        device_id: str
-    return
-        List or None
-    """
-    # Gets all timestamp from DB
-    data = Configs.query.order_by(
-        Configs.timestamp.desc(), Configs.id.desc()
-    ).filter_by(device_id=int(device_id))
-    # Return list minus last config timestamp
-    return [db_timestamp.timestamp for db_timestamp in data]
-
-
-# This function gets the previous config for this device from the DB
 def get_config_versions(device_id: int, limit=None) -> list:
     query = (
         Configs.query.with_entities(Configs.id, Configs.timestamp)
@@ -269,28 +236,6 @@ def get_previous_config(
     }
 
 
-# This function is needed to check if there are previous configuration versions
-# for the device in the database check
-def check_if_previous_configuration_exists(device_id: int) -> bool:
-    """
-    # This function is needed to check
-    if there are previous configuration versions
-    for the device in the database check
-    Parm:
-        device_id: str
-    return:
-        bool
-    """
-    # Get configurations from DB
-    data = Configs.query.with_entities(Configs.timestamp, Configs.device_ip).filter_by(
-        device_id=int(device_id)
-    )
-    # Len configs
-    configs_list = [ip.device_ip for ip in data]
-    return True if len(configs_list) > 1 else False
-
-
-# This function writes a new configuration file to the DB
 def write_config(device_id: int, ipaddress: str, config: str, timestamp: str) -> bool:
     """Save only if the inventory still matches the device we polled."""
     try:

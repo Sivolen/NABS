@@ -49,7 +49,6 @@ STUBBED_PACKAGES = (
     "cryptocode",
     "bcrypt",
     "yaml",
-    "differently",
     "paramiko",
 )
 
