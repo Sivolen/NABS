@@ -11,6 +11,18 @@ os.environ["FLASK_ENV"] = "testing"
 
 
 class TestScheduler(unittest.TestCase):
+    @patch("app.modules.scheduler_manager.SCHEDULER_TIMEZONE", "Asia/Sakhalin")
+    def test_dashboard_and_preview_use_the_configured_timezone(self):
+        from app.modules.scheduler_manager import scheduler_time
+
+        for stamp in [
+            datetime(2026, 1, 5, 2),
+            datetime(2026, 1, 5, 5, tzinfo=timezone(timedelta(hours=3))),
+        ]:
+            self.assertEqual(
+                scheduler_time(stamp).strftime("%Y-%m-%d %H:%M"), "2026-01-05 13:00"
+            )
+
     @patch("app.modules.scheduler_manager.get_scheduler_heartbeat")
     def test_is_scheduler_running_recent_heartbeat(self, mock_get_heartbeat):
         mock_get_heartbeat.return_value = {

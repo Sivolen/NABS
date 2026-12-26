@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from config import SCHEDULER_TIMEZONE
-from zoneinfo import ZoneInfo
 
 from flask import (
     render_template,
@@ -24,7 +23,7 @@ from app.modules.auth.auth_users_ldap import check_auth
 from app.modules.dbutils.db_user_rights import check_user_role_redirect
 from app.modules.scheduler_manager import (
     get_scheduler_status,
-    update_scheduler_job,
+    scheduler_time,
     get_scheduler_full_status,
 )
 from app.modules.dbutils.db_scheduler import (
@@ -77,7 +76,6 @@ def scheduler_settings():
             is_enabled, trigger_type, interval_seconds, cron_expression
         )
         if success:
-            update_scheduler_job()  # Notifies the scheduler (no-op in standalone)
             flash(
                 "Scheduler settings updated. Changes will take effect within a minute.",
                 "success",
@@ -110,24 +108,15 @@ def scheduler_settings():
                     seconds=status["interval_seconds"], timezone=SCHEDULER_TIMEZONE
                 )
             )
-            previous = (
-                next_run.replace(tzinfo=timezone.utc)
-                if next_run.tzinfo is None
-                else next_run
-            )
-            now = datetime.now(timezone.utc)
-            if previous >= now:
-                next_runs.append(
-                    previous.astimezone(trigger.timezone).strftime("%Y-%m-%d %H:%M:%S")
-                )
+            previous = scheduler_time(next_run)
+            if previous >= datetime.now(timezone.utc):
+                next_runs.append(previous.strftime("%Y-%m-%d %H:%M:%S"))
                 for _ in range(2):
                     previous = trigger.get_next_fire_time(previous, previous)
                     if previous is None:
                         break
                     next_runs.append(
-                        previous.astimezone(trigger.timezone).strftime(
-                            "%Y-%m-%d %H:%M:%S"
-                        )
+                        scheduler_time(previous).strftime("%Y-%m-%d %H:%M:%S")
                     )
         except (ValueError, OverflowError):
             logger.warning("Cannot preview invalid scheduler settings")
@@ -136,11 +125,7 @@ def scheduler_settings():
         for key in ("started_at", "finished_at"):
             stamp = last_run[key]
             if stamp:
-                last_run[key] = (
-                    stamp.replace(tzinfo=timezone.utc)
-                    .astimezone(ZoneInfo(SCHEDULER_TIMEZONE))
-                    .strftime("%Y-%m-%d %H:%M:%S")
-                )
+                last_run[key] = scheduler_time(stamp).strftime("%Y-%m-%d %H:%M:%S")
     return render_template(
         "scheduler.html",
         settings=status,
