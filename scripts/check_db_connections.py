@@ -11,7 +11,7 @@ Exit code: 0 = ok, 1 = warning (little room left), 2 = the worst case does not f
 3 = cannot connect to the database.
 
 The worst case is every pool full at the same moment:
-    gunicorn workers x (pool_size + max_overflow)
+    Web and Restore (one pool each)
   + scheduler (its Flask-SQLAlchemy pool + the APScheduler job store pool)
   + a small reserve for flask db, scripts and a psql session.
 Other applications that use the same PostgreSQL are NOT known to this script: pass
@@ -68,13 +68,10 @@ def build_report(
 ) -> tuple:
     """
     (lines, exit_code) from the settings of config.py (`settings`: DB_POOL_*,
-    GUNICORN_WORKERS) and the numbers of the server. Pure: no database access here.
+    WEB_THREADS) and the numbers of the server. Pure: no database access here.
     """
     options = pool.engine_options(settings)
-    workers = pool.worker_count(
-        cpu_count,
-        workers_override if workers_override else settings.get("GUNICORN_WORKERS"),
-    )
+    workers = workers_override or 1
     estimate = pool.estimate_connections(workers, options)
     others = server["others_now"] if other_clients is None else other_clients
     available = pool.available_for_nabs(
@@ -84,10 +81,10 @@ def build_report(
     lines = [
         f"PostgreSQL: max_connections={server['max_connections']}, reserved for superusers="
         f"{server['reserved']}; in use now: NABS {server['nabs_now']}, other clients {server['others_now']}",
-        f"NABS: {workers} gunicorn workers on {cpu_count} CPU(s); per process pool_size="
+        f"NABS: {workers} web process(es), {settings.get('WEB_THREADS') or 8} threads each; per process pool_size="
         f"{options['pool_size']} + max_overflow={options['max_overflow']} = {estimate['per_process']}"
         f" (pool_timeout={options['pool_timeout']}s, pool_recycle={options['pool_recycle']}s)",
-        f"Worst case: web {estimate['web']} + scheduler {estimate['scheduler']} + admin "
+        f"Worst case: web {estimate['web']} + scheduler {estimate['scheduler']} + restore {estimate['restore']} + admin "
         f"{estimate['admin']} = {estimate['total']}",
         f"Available for NABS: {server['max_connections']} - {server['reserved']} (reserved) - "
         f"{others} (other clients{' as given' if other_clients is not None else ' now'}) = {available}",
@@ -148,7 +145,7 @@ def main(argv=None) -> int:
             "DB_MAX_OVERFLOW",
             "DB_POOL_TIMEOUT",
             "DB_POOL_RECYCLE",
-            "GUNICORN_WORKERS",
+            "WEB_THREADS",
         )
     }
     lines, code = build_report(

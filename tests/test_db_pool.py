@@ -2,7 +2,7 @@
 TZ 7: the PostgreSQL connection budget, the pool settings and the recovery from
 exhausted / broken connections.
 
-The calculation, the URL building, the gunicorn config and the report are tested with
+The calculation, the URL building, the report are tested with
 no database at all. The tests of a REAL SQLAlchemy pool (exhaustion, recovery after a
 dropped connection) need SQLAlchemy and are skipped when it is not installed.
 """
@@ -121,27 +121,6 @@ class TestEngineOptions(unittest.TestCase):
         self.assertIs(options["pool_pre_ping"], True)
 
 
-class TestWorkers(unittest.TestCase):
-    def test_formula_and_cap(self):
-        self.assertEqual(pool.worker_count(1), 3)
-        self.assertEqual(pool.worker_count(2), 5)
-        self.assertEqual(pool.worker_count(4), 9)
-        self.assertEqual(pool.worker_count(8), 9)  # capped
-        self.assertEqual(pool.worker_count(64), 9)
-
-    def test_override_from_config(self):
-        self.assertEqual(pool.worker_count(4, 3), 3)
-        self.assertEqual(pool.worker_count(4, 16), 16)
-
-    def test_a_wrong_override_means_automatic(self):
-        for value in (None, 0, -2, 65, "4", 2.5, True):
-            self.assertEqual(pool.worker_count(4, value), 9, repr(value))
-
-    def test_never_less_than_one(self):
-        self.assertEqual(pool.worker_count(0), 3)
-        self.assertEqual(pool.worker_count(None), 3)
-
-
 class TestBudget(unittest.TestCase):
     def test_the_old_settings_could_exhaust_postgresql(self):
         old = {"pool_size": 30, "max_overflow": 15}
@@ -155,15 +134,15 @@ class TestBudget(unittest.TestCase):
         estimate = pool.estimate_connections(9, pool.engine_options({}))
         self.assertEqual(estimate["web"], 54)
         self.assertEqual(estimate["scheduler"], 9)  # 6 (Flask pool) + 3 (job store)
-        self.assertEqual(estimate["total"], 54 + 9 + 2)
+        self.assertEqual(estimate["total"], 54 + 9 + 6 + 2)
         available = pool.available_for_nabs(100, 3)
         level, _ = pool.assess(estimate["total"], available)
         self.assertEqual(level, "ok")
 
     def test_other_applications_are_taken_into_account(self):
         estimate = pool.estimate_connections(9, pool.engine_options({}))
-        available = pool.available_for_nabs(100, 3, used_by_others=30)
-        self.assertEqual(available, 67)
+        available = pool.available_for_nabs(100, 3, used_by_others=20)
+        self.assertEqual(available, 77)
         self.assertEqual(pool.assess(estimate["total"], available)[0], "warning")
         self.assertEqual(
             pool.assess(estimate["total"], pool.available_for_nabs(100, 3, 50))[0],
@@ -269,7 +248,7 @@ class TestConnectionReport(unittest.TestCase):
         lines, code = self.report()
         self.assertEqual(code, 0)
         self.assertIn("OK", lines[-1])
-        self.assertIn("web 54 + scheduler 9 + admin 2 = 65", " ".join(lines))
+        self.assertIn("web 6 + scheduler 9 + restore 6 + admin 2 = 23", " ".join(lines))
 
     def test_the_old_pool_settings_are_an_error(self):
         lines, code = self.report(
@@ -280,19 +259,19 @@ class TestConnectionReport(unittest.TestCase):
         self.assertIn("ERROR", lines[-1])
 
     def test_other_clients_can_be_given_by_the_administrator(self):
-        # worst case 65; available = 100 - 3 - other clients
+        # worst case 23; available = 100 - 3 - other clients
         self.assertEqual(self.report(other_clients=0)[1], 0)  # 97 available: ok
         self.assertEqual(
-            self.report(other_clients=25)[1], 1
-        )  # 72 available: 65 > 80%: warning
+            self.report(other_clients=70)[1], 1
+        )  # 27 available: 23 > 80%: warning
         self.assertEqual(
-            self.report(other_clients=40)[1], 2
-        )  # 57 available: does not fit
-        self.assertEqual(self.report(other_clients=60)[1], 2)
+            self.report(other_clients=75)[1], 2
+        )  # 22 available: does not fit
+        self.assertEqual(self.report(other_clients=80)[1], 2)
 
     def test_the_worker_override(self):
         lines, _ = self.report(workers_override=3)
-        self.assertIn("3 gunicorn workers", lines[1])
+        self.assertIn("3 web process(es)", lines[1])
 
     def test_the_report_never_contains_secrets(self):
         lines, _ = self.report(settings={"DB_POOL_SIZE": 2})

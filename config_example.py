@@ -39,9 +39,7 @@ DBPassword = "nabs"
 DBPort = "5432"
 
 # Connection pool (optional - the defaults below are used when a line is missing).
-# EVERY process has its own pool: gunicorn workers x (DB_POOL_SIZE + DB_MAX_OVERFLOW),
-# plus the scheduler. A sync worker serves one request at a time, so a small pool is
-# enough. Check the total against PostgreSQL max_connections with:
+# Web, scheduler and restore each use one pool. Check PostgreSQL capacity with:
 #     python scripts/check_db_connections.py
 DB_POOL_SIZE = 2
 DB_MAX_OVERFLOW = 4

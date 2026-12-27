@@ -55,7 +55,7 @@ class Config(object):
 
 
 class ProductionConfig(Config):
-    # Every process (each gunicorn worker, the scheduler) has its OWN pool of at most
+    # Every process (web, scheduler, restore) has its OWN pool of at most
     # pool_size + max_overflow connections. See app/modules/db_pool.py for the budget
     # and scripts/check_db_connections.py to check it against max_connections.
     SQLALCHEMY_ENGINE_OPTIONS = engine_options(_POOL_SETTINGS)
