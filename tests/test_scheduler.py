@@ -11,6 +11,32 @@ os.environ["FLASK_ENV"] = "testing"
 
 
 class TestScheduler(unittest.TestCase):
+    def test_stop_waits_for_running_jobs(self):
+        import scheduler_runner as runner
+
+        stop = MagicMock()
+        stop.wait.return_value = True
+        scheduler = MagicMock()
+        with patch.object(
+            runner, "create_scheduler", return_value=scheduler
+        ) as create, patch.object(
+            runner, "load_job_config", return_value=None
+        ), patch.object(
+            runner, "cleanup_old_heartbeats"
+        ), patch.object(
+            runner, "update_heartbeat"
+        ), patch.object(
+            runner, "cleanup_heartbeat"
+        ) as cleanup, patch.object(
+            runner, "child_ready"
+        ) as ready, patch.object(
+            runner, "scheduler", None
+        ):
+            runner.run_scheduler(stop)
+        ready.assert_called_once()
+        create.return_value.shutdown.assert_called_once_with(wait=True)
+        cleanup.assert_called_once()
+
     @patch("app.modules.scheduler_manager.SCHEDULER_TIMEZONE", "Asia/Sakhalin")
     def test_dashboard_and_preview_use_the_configured_timezone(self):
         from app.modules.scheduler_manager import scheduler_time

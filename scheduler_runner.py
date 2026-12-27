@@ -1,13 +1,13 @@
 #!/usr/bin/env python
 """
 Scheduler runner for NABS.
-Runs as a standalone systemd service and manages backup jobs.
+Manages scheduled backup and cleanup jobs.
 """
 
-import atexit
 import os
 import sys
-import time
+import signal
+from threading import Event
 import logging
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -16,6 +16,8 @@ from typing import Optional, Dict, Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app import app, db
+from app.modules.backup_lock import device_backup_lock
+from nabs import child_ready
 from app.modules import bulk_backup
 from app.modules.dbutils.db_cleanup import cleanup_old_configs
 from app.modules.dbutils.db_scheduler import update_scheduler_heartbeat
@@ -276,6 +278,16 @@ def main() -> None:
     if "--cleanup-now" in sys.argv:
         sys.exit(run_cleanup_now(dry_run="--dry-run" in sys.argv))
 
+    stop = Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    with device_backup_lock("scheduler") as acquired:
+        if not acquired:
+            sys.exit("Another scheduler is running")
+        run_scheduler(stop)
+
+
+def run_scheduler(stop):
     global scheduler
     scheduler = create_scheduler()
 
@@ -289,7 +301,6 @@ def main() -> None:
     add_cleanup_job_to_scheduler(scheduler)
 
     scheduler.start()
-    atexit.register(cleanup_heartbeat)
     logger.info("Scheduler started")
 
     log_next_run_time(scheduler)
@@ -303,16 +314,17 @@ def main() -> None:
     last_config_hash = compute_config_hash(job_config)
 
     try:
-        while True:
-            time.sleep(60)
+        child_ready()
+        while not stop.wait(60):
             cleanup_old_heartbeats()
             update_heartbeat()
             new_config = load_job_config()
             last_config_hash = update_job_if_needed(
                 scheduler, new_config, last_config_hash
             )
-    except KeyboardInterrupt:
-        scheduler.shutdown()
+    finally:
+        scheduler.shutdown(wait=True)
+        cleanup_heartbeat()
         logger.info("Scheduler shut down")
 
 
