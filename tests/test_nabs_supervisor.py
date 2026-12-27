@@ -1,4 +1,9 @@
 import os
+import socket
+import subprocess
+import sys
+import shutil
+import pytest
 from unittest.mock import Mock, patch
 
 import nabs
@@ -29,6 +34,8 @@ def test_only_failed_process_restarts(monkeypatch):
         else:
             launched[1].poll.return_value = 1
 
+    if sys.platform == "win32":
+        monkeypatch.setattr(os, "set_blocking", lambda *_: None)
     monkeypatch.setattr(nabs.signal, "signal", signals.__setitem__)
     monkeypatch.setattr(nabs.subprocess, "Popen", start)
     monkeypatch.setattr(nabs.time, "sleep", tick)
@@ -41,3 +48,40 @@ def test_only_failed_process_restarts(monkeypatch):
         launched[i].terminate.assert_called_once()
         launched[i].wait.assert_called_once()
     launched[1].terminate.assert_not_called()
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"),
+    reason="systemd notify socket and POSIX signals",
+)
+def test_linux_service_readiness_and_graceful_stop(tmp_path):
+    shutil.copy(nabs.__file__, tmp_path / "nabs.py")
+    for script in nabs.COMPONENTS.values():
+        (tmp_path / script).write_text(
+            """import signal
+from pathlib import Path
+from threading import Event
+from nabs import child_ready
+
+stop = Event()
+signal.signal(signal.SIGTERM, lambda *_: stop.set())
+child_ready()
+stop.wait(20)
+Path(__file__).with_suffix(".stopped").touch()
+"""
+        )
+    address = str(tmp_path / "notify")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as journal:
+        journal.bind(address)
+        journal.settimeout(10)
+        with subprocess.Popen(
+            [sys.executable, "nabs.py"],
+            cwd=tmp_path,
+            env=dict(os.environ, NOTIFY_SOCKET=address),
+        ) as parent:
+            try:
+                assert journal.recv(64) == b"READY=1"
+            finally:
+                parent.terminate()
+                assert parent.wait(timeout=10) == 0
+    assert len(list(tmp_path.glob("*.stopped"))) == 3
