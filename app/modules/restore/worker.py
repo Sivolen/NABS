@@ -10,7 +10,6 @@ never resumed.
 """
 
 import logging
-
 import time
 from typing import Callable, Optional
 

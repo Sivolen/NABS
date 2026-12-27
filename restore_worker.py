@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """
-Restore worker for NABS (standalone systemd service, see
-supervisor/nabs-restore-worker.service). It is the only process that connects to
+Restore worker managed by nabs.service. It is the only process that connects to
 devices to restore configurations. A PostgreSQL advisory lock guarantees that only one
 worker runs, so recover_interrupted() can safely mark jobs left by a dead worker.
 """

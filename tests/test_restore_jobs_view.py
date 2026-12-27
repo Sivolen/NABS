@@ -529,7 +529,9 @@ class TestPageContent(UiCase):
         self.start()
         page = self.page()
         self.assertIn("js/restore_job.js", page)
-        self.assertIn("nabs-restore-worker", page)  # the worker hint while waiting
+        self.assertIn(
+            "systemctl status nabs.service", page
+        )  # the worker hint while waiting
         self.env.worker.run_once()
         later = self.page()
         self.assertIn("Precheck finished", later)  # the journal
