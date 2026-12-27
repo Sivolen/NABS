@@ -38,7 +38,7 @@ STUBS = {
     "sleep": "exit 0",
     "migrate_text": "exit 0",
     "restore_schema": '[ -n "$FAKE_RESTORE_SCHEMA_FAIL" ] && exit 1; exit 0',
-    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
+    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "enable" ] && exit "${FAKE_ENABLE_FAIL:-0}"; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
     "nginx": '[ "$1" = "-t" ] && exit "${FAKE_NGINX_FAIL:-0}"; exit 0',
     "flask": '[ "$1 $2" = "db init" ] && mkdir -p migrations; exit 0',
     "openssl": """
@@ -230,17 +230,16 @@ class TestCleanInstallation(InstallerCase):
 
     def test_units_run_as_the_service_user_from_the_installation_directory(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        for name in ("nabs.service",):
-            text = (self.systemd / name).read_text()
-            self.assertIn("User=nabs", text)
-            self.assertIn("Group=nabs", text)
-            for line in text.splitlines():
-                if line.startswith(("User=", "Group=")):
-                    self.assertNotIn("root", line)
-            self.assertIn(f"WorkingDirectory={self.app}", text)
-            self.assertIn(f"ExecStart={self.app}/venv/bin/", text)
-            self.assertIn(f"ReadWritePaths={self.app}/logs", text)
-            self.assertNotIn("/opt/NABS", text)
+        text = (self.systemd / "nabs.service").read_text()
+        self.assertIn("User=nabs", text)
+        self.assertIn("Group=nabs", text)
+        for line in text.splitlines():
+            if line.startswith(("User=", "Group=")):
+                self.assertNotIn("root", line)
+        self.assertIn(f"WorkingDirectory={self.app}", text)
+        self.assertIn(f"ExecStart={self.app}/venv/bin/", text)
+        self.assertIn(f"ReadWritePaths={self.app}/logs", text)
+        self.assertNotIn("/opt/NABS", text)
 
     def test_one_service_waits_for_readiness(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -396,6 +395,13 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("nabs-restore-worker.service is active", result.stderr)
         self.assertFalse(self.calls_of("flask"))
+
+    def test_failed_enable_restores_previous_service_before_start(self):
+        self.make_existing_installation()
+        result = self.install(FAKE_ENABLE_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
+        self.assertIn("ExecStart=/old", (self.systemd / "nabs.service").read_text())
 
     def test_failed_start_restores_legacy_files(self):
         self.make_existing_installation()

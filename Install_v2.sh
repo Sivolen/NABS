@@ -70,7 +70,7 @@ for unit in "${legacy[@]}" nabs.service; do
         state="$(priv systemctl show "$unit" -p ActiveState --value)" || die "Cannot check $unit"
         case "$state" in
             inactive|failed) ;;
-            *) die "$unit is $state. Wait for backups/restores to finish and stop NABS before updating (README)." ;;
+            *) die "$unit is $state. Wait for backups/restores to finish and stop NABS before updating (docs/DEPLOYMENT.md)." ;;
         esac
     fi
 done
@@ -240,12 +240,13 @@ done
 priv install -m 644 "$rendered" "$target"
 rm -f "$rendered"
 trap - EXIT
-priv systemctl daemon-reload
-priv systemctl enable nabs.service
-if ! priv systemctl start nabs.service || ! priv systemctl is-active --quiet nabs.service; then
+if ! priv systemctl daemon-reload ||
+   ! priv systemctl enable nabs.service ||
+   ! priv systemctl start nabs.service ||
+   ! priv systemctl is-active --quiet nabs.service; then
     priv journalctl -u nabs.service -n 30 --no-pager || true
-    priv systemctl stop nabs.service
-    priv systemctl disable nabs.service
+    priv systemctl stop nabs.service || die "Check the failed unit before rollback. Backups: $backup"
+    priv systemctl disable nabs.service || true
     for file in "${files[@]}"; do
         saved="$backup/${file//\//_}"
         if priv test -e "$saved" || priv test -L "$saved"; then
@@ -255,7 +256,7 @@ if ! priv systemctl start nabs.service || ! priv systemctl is-active --quiet nab
         fi
     done
     priv systemctl daemon-reload
-    die "nabs.service did not start. Unit files restored. Follow README rollback before starting the previous version."
+    die "nabs.service did not start. Unit files restored. Follow docs/DEPLOYMENT.md rollback before starting the previous version."
 fi
 
 # ------------------------------------------------------- 11. nginx
