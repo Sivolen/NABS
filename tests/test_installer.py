@@ -38,7 +38,7 @@ STUBS = {
     "sleep": "exit 0",
     "migrate_text": "exit 0",
     "restore_schema": '[ -n "$FAKE_RESTORE_SCHEMA_FAIL" ] && exit 1; exit 0',
-    "systemctl": '[ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
+    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
     "nginx": '[ "$1" = "-t" ] && exit "${FAKE_NGINX_FAIL:-0}"; exit 0',
     "flask": '[ "$1 $2" = "db init" ] && mkdir -p migrations; exit 0',
     "openssl": """
@@ -80,7 +80,7 @@ class InstallerCase(unittest.TestCase):
             self.nginx / "sites-enabled",
         ):
             directory.mkdir(parents=True)
-        for name in ("Install_v2.sh", "config_example.py"):
+        for name in ("Install_v2.sh", "config_example.py", "nabs.py"):
             shutil.copy(ROOT / name, self.app / name)
         shutil.copytree(ROOT / "scripts", self.app / "scripts")
         shutil.copytree(ROOT / "supervisor", self.app / "supervisor")
@@ -221,10 +221,8 @@ class TestCleanInstallation(InstallerCase):
             self.position(
                 "systemctl daemon-reload"
             ),  # ... and only then the services start
-            self.position("systemctl enable nabs.target"),
-            self.position("systemctl restart nabs nabs-scheduler"),
-            self.position("systemctl start nabs-restore-worker"),
-            self.position("systemctl start nabs.target"),
+            self.position("systemctl enable nabs.service"),
+            self.position("systemctl start nabs.service"),
             self.position("nginx -t"),  # nginx is checked before it is reloaded
             self.position("systemctl reload nginx"),
         ]
@@ -232,11 +230,7 @@ class TestCleanInstallation(InstallerCase):
 
     def test_units_run_as_the_service_user_from_the_installation_directory(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        for name in (
-            "nabs.service",
-            "nabs-scheduler.service",
-            "nabs-restore-worker.service",
-        ):
+        for name in ("nabs.service",):
             text = (self.systemd / name).read_text()
             self.assertIn("User=nabs", text)
             self.assertIn("Group=nabs", text)
@@ -248,26 +242,17 @@ class TestCleanInstallation(InstallerCase):
             self.assertIn(f"ReadWritePaths={self.app}/logs", text)
             self.assertNotIn("/opt/NABS", text)
 
-    def test_all_services_are_installed_enabled_and_started(self):
+    def test_one_service_waits_for_readiness(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        self.assertTrue((self.systemd / "nabs.service").exists())
-        self.assertTrue(
-            (self.systemd / "nabs-scheduler.service").exists()
-        )  # was missing before
-        self.assertTrue((self.systemd / "nabs-restore-worker.service").exists())
-        target = (self.systemd / "nabs.target").read_text()
-        self.assertIn(
-            "Wants=nabs.service nabs-scheduler.service nabs-restore-worker.service",
-            target,
+        unit = (self.systemd / "nabs.service").read_text()
+        self.assertIn("Type=notify", unit)
+        self.assertIn("KillMode=mixed", unit)
+        self.assertIn("/nabs.py", unit)
+        self.assertEqual(
+            list(self.systemd.glob("*.service")), [self.systemd / "nabs.service"]
         )
-        self.assertIn("WantedBy=multi-user.target", target)
-        for unit in ("nabs", "nabs-scheduler", "nabs-restore-worker"):
-            drop_in = self.systemd / f"{unit}.service.d" / "50-nabs-target.conf"
-            self.assertEqual(drop_in.read_text(), "[Unit]\nPartOf=nabs.target\n")
-        self.assertIn("systemctl enable nabs.target", self.call_log())
-        self.assertIn("systemctl start nabs.target", self.call_log())
-        self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
-        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
+        self.assertIn("systemctl enable nabs.service", self.call_log())
+        self.assertIn("systemctl start nabs.service", self.call_log())
 
     def test_nginx_uses_the_certificate_files_that_exist(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -400,23 +385,24 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         text = (self.systemd / "nabs.service").read_text()
         self.assertIn("User=nabs", text)
         self.assertNotIn("User=root", text)
-        backups = list(self.systemd.glob("nabs.service.bak-*"))
+        backups = list(self.systemd.glob("nabs-backup-*/nabs.service"))
         self.assertEqual(len(backups), 1)
         self.assertIn("User=root", backups[0].read_text())
 
-    def test_a_unit_with_its_own_user_is_kept(self):
+    def test_active_worker_blocks_update(self):
         self.make_existing_installation()
-        (self.systemd / "nabs-restore-worker.service").write_text(
-            "[Service]\nUser=custom\nExecStart=/mine\n"
-        )
-        self.assertEqual(self.install().returncode, 0)
-        self.assertEqual(
-            (self.systemd / "nabs-scheduler.service").read_text(),
-            "[Service]\nUser=custom\nExecStart=/mine\n",
-        )
-        self.assertEqual(
-            (self.systemd / "nabs-restore-worker.service").read_text(),
-            "[Service]\nUser=custom\nExecStart=/mine\n",
+        (self.systemd / "nabs-restore-worker.service").write_text("old")
+        result = self.install(FAKE_UNIT_STATE="active")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nabs-restore-worker.service is active", result.stderr)
+        self.assertFalse(self.calls_of("flask"))
+
+    def test_failed_start_restores_legacy_files(self):
+        self.make_existing_installation()
+        self.assertNotEqual(self.install(FAKE_INACTIVE="3").returncode, 0)
+        self.assertIn("User=root", (self.systemd / "nabs.service").read_text())
+        self.assertIn(
+            "User=custom", (self.systemd / "nabs-scheduler.service").read_text()
         )
 
     def test_the_schema_is_upgraded_not_recreated(self):
@@ -439,14 +425,14 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         self.make_existing_installation()
         result = self.install(FAKE_RESTORE_SCHEMA_FAIL="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.calls_of("systemctl"), [])
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_services_are_restarted_after_the_update(self):
         self.make_existing_installation()
         self.assertEqual(self.install().returncode, 0)
-        self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
-        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
-        self.assertNotIn("systemctl restart nabs-restore-worker", self.call_log())
+        self.assertIn("systemctl disable nabs-scheduler.service", self.call_log())
+        self.assertFalse((self.systemd / "nabs-scheduler.service").exists())
+        self.assertIn("systemctl start nabs.service", self.call_log())
 
     def test_running_the_installer_twice_changes_nothing_the_second_time(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -481,7 +467,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertIn("Do NOT generate a new CREDENTIALS_ENCRYPTION_KEY", result.stderr)
         self.assertEqual((self.app / "config.py").read_text(), text)  # untouched
         self.assertEqual(self.sql(), "")  # the database is not reached
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_a_database_that_cannot_be_used_stops_before_the_schema_and_the_services(
         self,
@@ -491,7 +477,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.calls_of("flask"), [])
         self.assertEqual(self.calls_of("migrate_text"), [])
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
         self.assertIn("The database is not usable", result.stderr)
 
     def test_the_service_user_must_be_able_to_read_the_config(self):
@@ -499,7 +485,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cannot read", result.stderr)
         self.assertEqual(self.calls_of("flask"), [])
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_a_service_that_does_not_start_is_reported(self):
         result = self.install("--self-signed", FAKE_INACTIVE="3")

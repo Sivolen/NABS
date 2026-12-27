@@ -4,7 +4,7 @@
 #   * config.py (the secrets, the DB settings) is created ONCE and never overwritten -
 #     a new CREDENTIALS_ENCRYPTION_KEY would make every saved SSH password unreadable;
 #   * the database and its data are never dropped or recreated;
-#   * an nginx site and a systemd unit that you have changed are kept.
+#   * the nginx site is kept and replaced systemd units are backed up.
 #
 #   ./Install_v2.sh                  production: expects certs/cert.pem and certs/key.pem
 #   ./Install_v2.sh --self-signed    TEST installation: creates a self-signed certificate
@@ -62,6 +62,18 @@ if [[ $SKIP_NGINX -eq 0 ]]; then
         die "No certificate: $CERT_FILE and $KEY_FILE are missing. Put your certificate and key there, run with --self-signed for a test installation, or with --skip-nginx."
     fi
 fi
+
+# Never stop a legacy worker automatically during a device change.
+legacy=(nabs-restore-worker.service nabs-scheduler.service nabs.target)
+for unit in "${legacy[@]}" nabs.service; do
+    if [[ -f "$SYSTEMD_DIR/$unit" || -L "$SYSTEMD_DIR/$unit" ]]; then
+        state="$(priv systemctl show "$unit" -p ActiveState --value)" || die "Cannot check $unit"
+        case "$state" in
+            inactive|failed) ;;
+            *) die "$unit is $state. Wait for backups/restores to finish and stop NABS before updating (README)." ;;
+        esac
+    fi
+done
 
 # ------------------------------------------------------------ 1. system packages
 if [[ "${NABS_SKIP_PACKAGES:-0}" != 1 ]]; then
@@ -166,7 +178,7 @@ as_service_user test -r "$APP_DIR/config.py" ||
 as_service_user test -w "$APP_DIR/logs" || die "$SERVICE_USER cannot write to $APP_DIR/logs"
 as_service_user test -w "$APP_DIR/logs/backup-locks" ||
     die "$SERVICE_USER cannot write to $APP_DIR/logs/backup-locks"
-as_service_user test -r "$APP_DIR/supervisor/config_gunicorn.py" ||
+as_service_user test -r "$APP_DIR/nabs.py" ||
     die "$SERVICE_USER cannot read the application files in $APP_DIR"
 
 # ------------------------------------------------------- 9. database schema
@@ -197,46 +209,54 @@ fi
 
 # ------------------------------------------------------- 10. services
 log "10/11" "systemd services..."
-for unit in nabs nabs-scheduler nabs-restore-worker; do
-    target="$SYSTEMD_DIR/$unit.service"
-    rendered="$(mktemp)"
-    helper render "$APP_DIR/supervisor/$unit.service" > "$rendered"
-    if [[ ! -f "$target" ]]; then
-        priv install -m 644 "$rendered" "$target"
-        echo "    installed $unit.service"
-    elif grep -q '^User=root' "$target" || ! grep -q '^User=' "$target"; then
-        # the old default ran as root: replace it (a copy is kept)
-        priv cp -p "$target" "$target.bak-$(date +%Y%m%d%H%M%S)"
-        priv install -m 644 "$rendered" "$target"
-        echo "    $unit.service ran as root: replaced, the old file is saved next to it"
-    else
-        echo "    $unit.service has its own User= setting: kept as it is"
+target="$SYSTEMD_DIR/nabs.service"
+rendered="$(mktemp)"
+trap 'rm -f "$rendered"' EXIT
+helper render "$APP_DIR/supervisor/nabs.service" > "$rendered"
+backup="$SYSTEMD_DIR/nabs-backup-$(date +%Y%m%d%H%M%S)-$$"
+priv mkdir -m 700 "$backup"
+echo "    previous systemd files: $backup"
+files=(nabs.service "${legacy[@]}" nabs.service.d/50-nabs-target.conf
+       nabs-scheduler.service.d/50-nabs-target.conf nabs-restore-worker.service.d/50-nabs-target.conf)
+for file in "${files[@]}"; do
+    path="$SYSTEMD_DIR/$file"
+    if [[ -f "$path" || -L "$path" ]]; then
+        priv cp -a "$path" "$backup/${file//\//_}"
     fi
-    rm -f "$rendered"
-    # Keep local service definitions intact and attach them to the shared target.
-    drop_in="$SYSTEMD_DIR/$unit.service.d"
-    priv mkdir -p "$drop_in"
-    priv install -m 644 "$APP_DIR/supervisor/nabs-stack.conf" "$drop_in/50-nabs-target.conf"
 done
-priv install -m 644 "$APP_DIR/supervisor/nabs.target" "$SYSTEMD_DIR/nabs.target"
+for unit in "${legacy[@]}"; do
+    if [[ -f "$SYSTEMD_DIR/$unit" || -L "$SYSTEMD_DIR/$unit" ]]; then
+        if [[ -L "$SYSTEMD_DIR/$unit" && ! -e "$SYSTEMD_DIR/$unit" ]]; then
+            # git may have removed a template linked by a manual installation.
+            priv rm -f "$SYSTEMD_DIR/multi-user.target.wants/$unit"
+        else
+            priv systemctl disable "$unit"
+        fi
+    fi
+done
+for file in "${files[@]}"; do
+    priv rm -f "$SYSTEMD_DIR/$file"
+done
+priv install -m 644 "$rendered" "$target"
+rm -f "$rendered"
+trap - EXIT
 priv systemctl daemon-reload
-priv systemctl enable nabs.target
-priv systemctl restart nabs nabs-scheduler
-# A running restore worker may be applying a configuration. `start` leaves it
-# running; restarting it here could leave the device state unknown.
-priv systemctl start nabs-restore-worker
-priv systemctl start nabs.target
-for unit in nabs nabs-scheduler nabs-restore-worker; do
-    started=0
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        if priv systemctl is-active --quiet "$unit"; then started=1; break; fi
-        sleep 1
+priv systemctl enable nabs.service
+if ! priv systemctl start nabs.service || ! priv systemctl is-active --quiet nabs.service; then
+    priv journalctl -u nabs.service -n 30 --no-pager || true
+    priv systemctl stop nabs.service
+    priv systemctl disable nabs.service
+    for file in "${files[@]}"; do
+        saved="$backup/${file//\//_}"
+        if priv test -e "$saved" || priv test -L "$saved"; then
+            priv cp -aT "$saved" "$SYSTEMD_DIR/$file"
+        elif [[ "$file" == nabs.service ]]; then
+            priv rm -f "$target"
+        fi
     done
-    if [[ $started -eq 0 ]]; then
-        priv journalctl -u "$unit" -n 30 --no-pager || true
-        die "$unit did not start (see the log above)"
-    fi
-done
+    priv systemctl daemon-reload
+    die "nabs.service did not start. Unit files restored. Follow README rollback before starting the previous version."
+fi
 
 # ------------------------------------------------------- 11. nginx
 if [[ $SKIP_NGINX -eq 0 ]]; then
