@@ -12,7 +12,9 @@ def run_backup_now():
     if session.get("rights") != "sadmin":
         return jsonify({"error": "Permission denied"}), 403
     started = Future()
-    threading.Thread(target=run_backup, args=(started,)).start()
+    threading.Thread(
+        target=run_backup, args=(started,), daemon=False, name="manual-bulk-backup"
+    ).start()
     try:
         if not started.result():
             return jsonify(status="running", error="Backup already running."), 409

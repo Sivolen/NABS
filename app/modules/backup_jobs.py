@@ -14,6 +14,10 @@ _slots = BoundedSemaphore(12)
 PENDING_STATES = ("queued", "running")
 
 
+def drain_device_backups():
+    _executor.shutdown(wait=True)
+
+
 def job_deadline():
     return datetime.now(timezone.utc) - timedelta(hours=1)
 

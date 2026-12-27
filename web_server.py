@@ -7,6 +7,7 @@ from waitress import create_server
 
 import config
 from app import app
+from app.modules.backup_jobs import drain_device_backups
 from nabs import child_ready
 
 
@@ -34,6 +35,7 @@ def main():
     finally:
         server.close()
         server.task_dispatcher.shutdown(timeout=300)
+        drain_device_backups()
 
 
 if __name__ == "__main__":
