@@ -259,45 +259,6 @@ class TestApplicationConfiguration(unittest.TestCase):
         self.assertIn("jobstore_engine_options()", scheduler)
 
 
-class TestGunicornConfig(unittest.TestCase):
-    def setUp(self):
-        self.module = load("nabs_gunicorn_test", "supervisor/config_gunicorn.py")
-
-    def test_workers_follow_the_budget(self):
-        self.assertIsInstance(self.module.workers, int)
-        self.assertGreaterEqual(self.module.workers, 1)
-        self.assertLessEqual(
-            self.module.workers, 9
-        )  # config.py of the test has no override
-
-    def test_the_old_formula_is_gone(self):
-        text = (ROOT / "supervisor" / "config_gunicorn.py").read_text()
-        self.assertNotIn("workers = multiprocessing.cpu_count() * 2 + 1", text)
-
-    def test_the_worker_starts_with_an_empty_pool(self):
-        app, db = MagicMock(), MagicMock()
-        fake_app_module = types.ModuleType("app")
-        fake_app_module.app, fake_app_module.db = app, db
-        with patch.dict(sys.modules, {"app": fake_app_module}):
-            self.module.post_fork(MagicMock(), MagicMock())
-        app.app_context.assert_called_once()
-        db.engine.dispose.assert_called_once_with(close=False)
-
-    def test_a_failing_reset_does_not_stop_the_worker(self):
-        app, db = MagicMock(), MagicMock()
-        db.engine.dispose.side_effect = RuntimeError("boom")
-        fake_app_module = types.ModuleType("app")
-        fake_app_module.app, fake_app_module.db = app, db
-        server = MagicMock()
-        with patch.dict(sys.modules, {"app": fake_app_module}):
-            self.module.post_fork(server, MagicMock())  # must not raise
-        server.log.error.assert_called_once()
-
-    def test_the_hook_preloads_nothing_new(self):
-        self.assertTrue(self.module.preload_app)
-        self.assertTrue(callable(self.module.post_fork))
-
-
 class TestConnectionReport(unittest.TestCase):
     SERVER = {"max_connections": 100, "reserved": 3, "nabs_now": 7, "others_now": 2}
 

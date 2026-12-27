@@ -47,8 +47,8 @@ DB_POOL_SIZE = 2
 DB_MAX_OVERFLOW = 4
 DB_POOL_TIMEOUT = 60  # seconds to wait for a free connection
 DB_POOL_RECYCLE = 3600  # seconds after which a connection is replaced
-# gunicorn worker processes. None = automatic: CPUs*2+1, at most 9.
-GUNICORN_WORKERS = None
+# Waitress request threads share one database pool.
+WEB_THREADS = 8
 # This variable contains the number of processes involved when running a single poll of a device (check device).
 proccesor_pool = 4
 # Maximum simultaneous network polls per bulk backup run.

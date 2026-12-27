@@ -26,7 +26,7 @@ Flask-Migrate==4.1.0
 Flask-SQLAlchemy==3.1.1
 future==0.18.3
 greenlet==3.4.0
-gunicorn==25.3.0
+waitress==3.0.2
 httplib2==0.20.4
 idna==3.4
 importlib-metadata==4.12.0

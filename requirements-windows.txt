@@ -117,3 +117,4 @@ wrapt==1.15.0
 yamlordereddictloader==0.4.0
 zipp==3.8.1
 black==23.11.0
+waitress==3.0.2
