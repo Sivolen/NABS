@@ -58,12 +58,10 @@ cd /opt && sudo git clone https://github.com/Sivolen/NABS && cd NABS
 # production: put certs/cert.pem and certs/key.pem in place first, then
 ./Install_v2.sh
 ```
-The installer can be run again on an existing installation (update): it never overwrites `config.py`
-(secrets, DB settings), never recreates the database and keeps your nginx site and systemd units.
-It creates the unprivileged user `nabs` (the services do not run as root), the database and its owner from
-the `DB*` settings of `config.py`, installs `nabs`, `nabs-scheduler` and
-`nabs-restore-worker` under `nabs.target`, and does not start nginx when the
-certificate is missing. Details, checks and rollback: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+For an existing installation, follow the [upgrade and rollback procedure](docs/DEPLOYMENT.md)
+**before pulling the code**. The installer keeps config.py, the existing database and nginx site.
+It backs up the previous unit files, enables a single nabs.service and runs it as the
+unprivileged nabs user. Use --skip-nginx when another proxy already handles TLS.
 The manual steps below do the same by hand.
 
 ## Clone repo and install dependencies
@@ -156,9 +154,9 @@ You can log in with these credentials and change the password after the first lo
 ```bash
 . venv/bin/activate
 # For test start
-gunicorn -b yourserveraddress:8000 -w 4 app:app
+python web_server.py  # web only, 127.0.0.1:8000. Stop it before starting systemd.
 ```
-The services run as the unprivileged user `nabs`, not as root. It needs to read the application files and
+The service runs as the unprivileged user `nabs`. It needs to read the application files and
 `config.py`, and to write only to `logs/`:
 ```bash
 sudo useradd --system --user-group --no-create-home --home-dir /opt/NABS --shell /usr/sbin/nologin nabs
@@ -218,9 +216,8 @@ sets up one lab switch. Use your own management IP address and device credential
    expected. If the check fails, read the error in the device row or **Reports** and verify
    the platform, credentials, SSH port, and reachability from the NABS server. A later
    successful check saves a new snapshot when the configuration changes.
-7. **Schedule backups when you are ready.** Start the [backup scheduler service](#setting-up-the-backup-scheduler-systemd-service),
-   then open **Settings → Scheduler**, enable scheduling, select an interval or cron
-   expression, and save. The **Dashboard** shows scheduler status, the next run, and which
+7. **Schedule backups when you are ready.** Open [Settings → Scheduler](#backup-scheduler),
+   enable scheduling, select an interval or cron expression, and save. The **Dashboard** shows scheduler status, the next run, and which
    enabled devices have a saved copy.
 
 ## Fix backup lock permissions after an update
@@ -232,7 +229,7 @@ the existing ownership and permissions. The installer repairs lock permissions
 when it runs.
 
 ```bash
-systemctl show nabs nabs-scheduler -p User -p Group
+systemctl show nabs.service -p User -p Group
 ```
 
 The supplied services run as `nabs:nabs`. For those service accounts, repair the
@@ -260,8 +257,7 @@ opens several device sessions at once (`BACKUP_WORKERS = 20` in the sample
 `config.py`). If one device reports `NetmikoAuthenticationException` during a
 bulk run but succeeds when checked alone, compare the times in NABS and the
 device or AAA server logs. A limit on concurrent logins is one possible cause.
-To test this, set `BACKUP_WORKERS = 5` in `config.py`, restart the NABS web and
-scheduler services so they read the new setting, and repeat the bulk run.
+To test this, set `BACKUP_WORKERS = 5` in `config.py`, restart nabs.service so they read the new setting, and repeat the bulk run.
 If the failure persists, check the device's login log and its custom driver's
 Netmiko platform setting. For custom drivers, check the reported stage:
 
@@ -291,8 +287,8 @@ applies per bulk run, so overlapping runs can still increase concurrent logins.
    ```
    Replace `nabs` if your service runs under another account. The helper creates missing restore tables and rejects an existing table with missing columns. Resolve that error with a reviewed database migration; then reload the page.
 2. Set `RESTORE_ENABLE_UNVERIFIED_ADAPTERS = True` in the lab installation's `config.py`.
-   Restart the web application so it reads the setting.
-3. Check that the [restore worker service](docs/restore_engine.md#installation) is running.
+   Restart nabs.service when all operations are idle.
+3. Check that the [restore worker](docs/restore_engine.md#installation) is running.
    `Install_v2.sh` installs and starts it; a code-only update with `git pull` does not.
    The full worker handles both preliminary checks and confirmed jobs. The local
    `--inspect-only` worker reads model and software information. Stop that worker before
@@ -371,47 +367,29 @@ NABS already implements.
    access before marking the connector verified. See the
    [hardware acceptance checks](docs/restore_engine.md#hardware-acceptance-before-a-platform-may-be-called-supported).
 
-## Managing NABS services together
+## Managing NABS
 
-Run the installer on a new or existing installation to set up and enable `nabs.target`.
-It groups the web app, scheduler and restore worker. Each service also keeps its own
-status and logs.
+NABS 2.12.0 runs one Linux service. Its main process supervises Waitress, the backup
+scheduler and the restore worker. An exited component is retried after 10 seconds.
+The first start waits for all three readiness signals. Check Scheduler and Restore
+on the dashboard after startup and after a failure.
 
 ```bash
-sudo systemctl start nabs.target
-sudo systemctl stop nabs.target
-sudo systemctl restart nabs.target
-systemctl status nabs.service nabs-scheduler.service nabs-restore-worker.service
+sudo systemctl enable --now nabs.service
+systemctl status nabs.service
+sudo journalctl -u nabs.service -f
+# Wait until backups, inspections and restores have finished first.
+sudo systemctl restart nabs.service
+sudo systemctl stop nabs.service
 ```
 
-Wait for any active restore to finish before stopping or restarting the target.
-For a web-only restart, use `sudo systemctl restart nabs.service`.
-On upgraded installations, any existing individual boot enablement is preserved.
+A stop or restart affects all three processes. systemd can force termination after
+300 seconds. If this happens during a restore, verify the device before retrying.
+Waitress listens on 127.0.0.1:8000 behind nginx. WEB_THREADS defaults to 8.
+Request threads share one PostgreSQL pool. Run
+`venv/bin/python scripts/check_db_connections.py` to check capacity.
 
-## Setting up the backup scheduler (systemd service)
-
-The scheduler runs as a separate systemd service (`nabs-scheduler`). It reads the schedule from the database (table `scheduler_settings`), which you can configure via the web interface (**Settings → Scheduler**). The service does not depend on the web server and runs independently.
-
-### 1. Create systemd service symlink
-```bash
-sudo ln -s /opt/NABS/supervisor/nabs-scheduler.service /etc/systemd/system/nabs-scheduler.service
-
-```
-### 2. Reload systemd and enable the service
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable nabs-scheduler
-sudo systemctl start nabs-scheduler
-````
-### 3. Check the service status
-```bash
-systemctl status nabs-scheduler
-````
-### 4. View scheduler logs
-```bash
-journalctl -u nabs-scheduler -f
-````
-### 5. Configure the schedule via web UI
+## Backup scheduler
 
    * Log in as sadmin
 
@@ -421,11 +399,11 @@ journalctl -u nabs-scheduler -f
 
    * Save – changes take effect within a minute
 
-The scheduler will automatically run backuper.py according to the schedule. All backup logs are written to the main application log (/opt/NABS/logs/app_log.log).
+The scheduler calls the shared bulk backup function at the configured time. All backup logs are written to the main application log (/opt/NABS/logs/app_log.log).
 
-> Note: The scheduler works even if the web server is not running. It stores its state in the same PostgreSQL database.
+> Note: The scheduler runs in its own process under nabs.service. It stores its state in the same PostgreSQL database.
 
-### 5. Automatic cleanup of old configurations
+### Automatic cleanup of old configurations
 
 The scheduler also runs a separate daily job (`config_cleanup_job`, every day at 03:00 in `SCHEDULER_TIMEZONE`) that deletes configurations older than `CONFIG_RETENTION_DAYS` days. The latest configuration of every device is **always** kept, even if it is older than the retention period. The job is independent of the backup job and its result is written to `logs/nabs-scheduler.log`.
 
@@ -434,12 +412,12 @@ The scheduler also runs a separate daily job (`config_cleanup_job`, every day at
 CONFIG_RETENTION_DAYS = 365   # default; e.g. 180 or 730
 ```
 
-Restart the scheduler after changing the value: `sudo systemctl restart nabs-scheduler`.
+After active jobs finish, restart NABS to load this setting: `sudo systemctl restart nabs.service`.
 
 Check that the job is registered (the line appears in the log right after the scheduler starts) and when it runs next:
 
 ```bash
-sudo systemctl restart nabs-scheduler
+sudo systemctl restart nabs.service
 grep -i "cleanup" /opt/NABS/logs/nabs-scheduler.log | tail
 # Job config_cleanup_job added to scheduler (daily at 03:00 ...)
 # Config cleanup next run time: ...
@@ -490,35 +468,18 @@ node --test tests/js/*.test.js # frontend tests (Node.js 18+, no dependencies)
 0 0 * * 1-5 /opt/NABS/venv/bin/python /opt/NABS/netbox_devices_importer.py >/dev/null 2>&1
 ```
 # Update
-* Update NABS and virtual environment
-```shell
-cd /opt/NABS
-sudo git pull
-. venv/bin/activate
-pip3 install -r requirements.txt || pip install -r requirements.txt
-```
-* Update DB. **Back up first** (`pg_dump -U nabs nabs > backup.sql`). Run the installer from `/opt/NABS` after updating the code and dependencies:
-```bash
-sudo ./Install_v2.sh --skip-nginx
-```
-  It applies existing Alembic revisions, creates missing application tables, and widens the saved password and custom driver command columns when needed. If an existing application table lacks a required column, the installer stops before restarting services and reports the table and columns. Apply a reviewed migration for that schema difference and rerun the installer. A plain `git pull` does not update the database or install the worker.
-  Starting with v2.11.0, the scheduler's last bulk backup result is stored in the new `backup_run` table. If updating without the installer, prepare the application schema before restarting the services:
-```bash
-sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py --all
-```
-* After upgrading an already running restore worker, restart `nabs-restore-worker` once its queue is idle to enable the new progress indicator. `Delayed` means no recent queue progress and can appear during a long operation.
-* Check [config_example.py](config_example.py) for new features and copy them into your config.py
+
+**Before changing the checkout**, follow [Upgrading to 2.12.0 and rolling back](docs/DEPLOYMENT.md).
+Run the installer during a maintenance window. It installs Waitress, runs the schema
+checks and replaces the previous services with one nabs.service. Review new settings
+in config_example.py and keep the original config.py and encryption key.
+
 * **If upgrading from a version before the `CREDENTIALS_ENCRYPTION_KEY` setting existed**: set it (see "Required secrets" above, must differ from `TOKEN`), back up your database, then run the one-time migration to re-encrypt saved device passwords:
 ```bash
 . venv/bin/activate
 pg_dump -U nabs nabs > backup_before_crypto_migration.sql
 ./migrate_credentials_to_fernet.py        # dry run - just prints what would change
 ./migrate_credentials_to_fernet.py --apply
-```
-* The services must not run as root any more. The easiest way to move an existing installation is to run `./Install_v2.sh --skip-nginx` once: it keeps `config.py`, the database, your nginx site and certificates, creates the user `nabs`, fixes the rights of `logs/` and replaces a root unit (a copy `nabs.service.bak-<time>` is kept).
-* Reload NABS
-```bash
-sudo systemctl restart nabs nabs-scheduler
 ```
 # Thanks
 Nornir and Napalm teams
