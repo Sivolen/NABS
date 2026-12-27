@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy import text
 
+from nabs import child_ready
 from app import app, db
 import config
 from app.modules.restore.adapters import create_adapter
@@ -49,8 +50,9 @@ def run_inspection_only(worker, should_stop, sleep=time.sleep, *, heartbeat=None
     worker.start()
     if heartbeat is not None:
         heartbeat.progress(force=True)
+    child_ready()
     while not should_stop():
-        handled = worker.run_once()
+        handled = worker.run_once(should_stop)
         if heartbeat is not None:
             heartbeat.progress()
         if handled == 0:

@@ -238,9 +238,11 @@ class InspectionWorker:
     def start(self):
         self.store.recover()
 
-    def run_once(self):
+    def run_once(self, should_stop=None):
         # One inspection per tick leaves confirmed restore work priority.
         for task in self.store.pending():
+            if should_stop and should_stop():
+                return 0
             with device_backup_lock(task["device_id"]) as acquired:
                 if not acquired or not self.store.claim(task):
                     continue
