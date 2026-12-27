@@ -13,11 +13,11 @@ import logging
 import time
 from typing import Callable, Optional
 
-from nabs import child_ready
 from app.modules.backup_lock import device_backup_lock
 from app.modules.restore import states as st
 from app.modules.restore.engine import RestoreEngine
 from app.modules.restore.storage import JobStore
+from nabs import child_ready
 
 log = logging.getLogger("nabs.restore.worker")
 

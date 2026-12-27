@@ -1,10 +1,11 @@
 import os
+import shutil
 import socket
 import subprocess
 import sys
-import shutil
-import pytest
 from unittest.mock import Mock, patch
+
+import pytest
 
 import nabs
 

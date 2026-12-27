@@ -292,8 +292,7 @@ class BackupRun(db.Model):
 class LoginAttempt(db.Model):
     """
     Tracks failed login attempts per email, to throttle brute-force attempts
-    on /login. Stored in the DB (rather than in-process memory) so the limit
-    is shared correctly across all gunicorn worker processes.
+    on /login. The database shares the limit across requests and restarts.
     """
 
     id = db.Column(db.Integer, primary_key=True)

@@ -68,7 +68,7 @@
                         {% if settings.scheduler_running %}
                             Running
                         {% else %}
-                            Not running. Start with <code>journalctl -u nabs.service -n 50</code>
+                            Not running. Check <code>journalctl -u nabs.service -n 50</code>
                         {% endif %}
                         {% if settings.is_enabled %}
                             · Enabled

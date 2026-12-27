@@ -3,7 +3,7 @@
 from typing import Mapping, Optional
 from urllib.parse import quote
 
-# ---- per-process pool of the web workers and of the scheduler's Flask-SQLAlchemy engine
+# ---- per-process Flask-SQLAlchemy pool
 DEFAULT_POOL_SIZE = 2
 DEFAULT_MAX_OVERFLOW = 4
 DEFAULT_POOL_TIMEOUT = 60  # seconds to wait for a free connection before an error
