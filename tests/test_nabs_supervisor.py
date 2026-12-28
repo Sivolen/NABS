@@ -23,6 +23,7 @@ def test_only_failed_process_restarts(monkeypatch):
     signals = {}
 
     def start(args, env, pass_fds):
+        assert env["NABS_COMPONENT"] in nabs.COMPONENTS
         process = Mock()
         process.poll.return_value = None
         launched.append(process)

@@ -66,7 +66,11 @@ def main():
                     writer = os.fdopen(w, "wb")
                     channels[name] = reader
                     with writer:
-                        env = dict(os.environ, NABS_READY_FD=str(writer.fileno()))
+                        env = dict(
+                            os.environ,
+                            NABS_READY_FD=str(writer.fileno()),
+                            NABS_COMPONENT=name,
+                        )
                         env.pop("NOTIFY_SOCKET", None)
                         children[name] = subprocess.Popen(
                             [

@@ -76,5 +76,8 @@ from app.modules.setup import ensure_default_admin
 __all__ = ["app", "db", "logger", "csrf", "migrate", "models", "routes"]
 
 # Create default admin
-if not os.environ.get("FLASK_ENV") == "testing":
+if (
+    os.environ.get("FLASK_ENV") != "testing"
+    and os.getenv("NABS_COMPONENT", "web") == "web"
+):
     ensure_default_admin()

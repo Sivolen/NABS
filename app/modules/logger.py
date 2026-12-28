@@ -26,6 +26,7 @@ def setup_logging(log_level: str) -> object:
 
     # Create logger instance
     logger = logging.getLogger("app")
+    logger.propagate = False
 
     # Add log level
     logger.setLevel(numeric_log_level)
