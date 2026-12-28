@@ -341,7 +341,16 @@ if [[ $SKIP_NGINX -eq 0 ]]; then
         if [[ $created_site -eq 1 ]]; then priv rm -f "$enabled"; fi
         die "nginx -t failed: nginx was NOT reloaded"
     fi
-    priv systemctl reload nginx || priv systemctl restart nginx
+    nginx_action=start
+    if priv systemctl is-active --quiet nginx; then nginx_action=reload; fi
+    if ! priv systemctl "$nginx_action" nginx; then
+        priv journalctl -u nginx.service -b -n 25 --no-pager || true
+        if command -v ss >/dev/null; then
+            priv ss -ltnp 'sport = :80 or sport = :443' || true
+        fi
+        die "nginx $nginx_action failed. Check ports 80/443 and nginx logs. Use --skip-nginx for an existing proxy."
+    fi
+
 else
     log "11/11" "Skipping nginx (--skip-nginx)"
 fi

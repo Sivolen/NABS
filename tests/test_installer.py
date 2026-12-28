@@ -35,10 +35,11 @@ STUBS = {
     "useradd": "exit 0",
     "apt-get": "exit 0",
     "journalctl": "exit 0",
+    "ss": "exit 0",
     "sleep": "exit 0",
     "migrate_text": "exit 0",
     "restore_schema": '[ -n "$FAKE_RESTORE_SCHEMA_FAIL" ] && exit 1; exit 0',
-    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "enable" ] && exit "${FAKE_ENABLE_FAIL:-0}"; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
+    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "enable" ] && exit "${FAKE_ENABLE_FAIL:-0}"; [ "$1 $3" = "is-active nginx" ] && exit "${FAKE_NGINX_INACTIVE:-0}"; [ "$1 $2" = "start nginx" ] && exit "${FAKE_NGINX_START_FAIL:-0}"; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
     "nginx": '[ "$1" = "-t" ] && exit "${FAKE_NGINX_FAIL:-0}"; exit 0',
     "flask": '[ "$1 $2" = "db init" ] && mkdir -p migrations; exit 0',
     "openssl": """
@@ -381,6 +382,23 @@ class TestUsingExistingCertificates(InstallerCase):
         self.assertNotIn("systemctl reload nginx", self.call_log())
         self.assertFalse((self.nginx / "sites-available" / "nabs").exists())
         self.assertTrue((self.nginx / "sites-enabled" / "default").exists())
+
+    def test_inactive_nginx_starts_after_config_check(self):
+        result = self.install("--self-signed", FAKE_NGINX_INACTIVE="3")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(
+            self.position("nginx -t"), self.position("systemctl start nginx")
+        )
+        self.assertNotIn("systemctl reload nginx", self.call_log())
+
+    def test_failed_nginx_start_reports_journal_and_ports(self):
+        result = self.install(
+            "--self-signed", FAKE_NGINX_INACTIVE="3", FAKE_NGINX_START_FAIL="1"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.calls_of("journalctl -u nginx.service"))
+        self.assertIn("ports 80/443", result.stderr)
+        self.assertNotIn("systemctl restart nginx", self.call_log())
 
     def test_nginx_is_not_started_when_its_config_is_invalid(self):
         result = self.install("--self-signed", FAKE_NGINX_FAIL="1")

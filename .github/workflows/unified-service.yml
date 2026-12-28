@@ -28,6 +28,13 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Check HTTP and HTTPS listeners on the disposable runner
+        run: |
+          set -euo pipefail
+          sudo ss -ltnp 'sport = :80 or sport = :443'
+          if systemctl is-active --quiet apache2.service; then
+            sudo systemctl stop apache2.service
+          fi
       - name: Install from a clean checkout with Ubuntu Python and PostgreSQL
         run: |
           set -euo pipefail
