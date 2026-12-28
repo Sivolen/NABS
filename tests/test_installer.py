@@ -230,8 +230,10 @@ class TestCleanInstallation(InstallerCase):
         python.chmod(0o755)
         result = self.install("--skip-nginx", NABS_SKIP_VENV="0", FAKE_IMPORT_FAIL="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertRegex(self.call_log(), r"install -r requirements.txt 0?022")
-        self.assertNotIn("--upgrade pip", self.call_log())
+        pip_calls = self.calls_of("venv-python -m pip ")
+        self.assertEqual(len(pip_calls), 1, pip_calls)
+        self.assertRegex(pip_calls[0], r" install -r requirements[.]txt 0?022$")
+        self.assertNotIn("--upgrade pip", pip_calls[0])
         self.assertIn("could not load", result.stderr)
         self.assertNotIn("systemctl start nabs.service", self.call_log())
 
@@ -438,8 +440,10 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(self.calls_of("apt-get"))
-        self.assertNotIn("-m pip", self.call_log())
-        self.assertIn("from waitress import create_server", self.call_log())
+        self.assertFalse(self.calls_of("venv-python -m pip "))
+        self.assertIn(
+            "venv-python -c from waitress import create_server", self.call_log()
+        )
 
     def test_existing_unit_with_missing_config_stops_before_packages(self):
         self.make_existing_installation()
@@ -466,8 +470,9 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(self.calls_of("apt-get"))
-        self.assertEqual(len(self.calls_of("venv-python -m pip")), 1)
-        self.assertIn("install --no-deps waitress==", self.call_log())
+        pip_calls = self.calls_of("venv-python -m pip ")
+        self.assertEqual(len(pip_calls), 1, pip_calls)
+        self.assertRegex(pip_calls[0], r" install --no-deps waitress==[0-9.]+$")
 
     def test_active_worker_blocks_update(self):
         self.make_existing_installation()
