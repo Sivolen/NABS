@@ -80,7 +80,7 @@ class InstallerCase(unittest.TestCase):
             self.nginx / "sites-enabled",
         ):
             directory.mkdir(parents=True)
-        for name in ("Install_v2.sh", "config_example.py", "nabs.py"):
+        for name in ("Install_v2.sh", "config_example.py", "nabs.py", "web_server.py"):
             shutil.copy(ROOT / name, self.app / name)
         shutil.copytree(ROOT / "scripts", self.app / "scripts")
         shutil.copytree(ROOT / "supervisor", self.app / "supervisor")
@@ -207,6 +207,46 @@ class TestCleanInstallation(InstallerCase):
             )
         self.assertIn("chown -R nabs:nabs logs backups user_uploads", self.call_log())
         self.assertIn("chgrp nabs config.py", self.call_log())
+
+    def test_clean_install_without_nginx_only_requests_required_packages(self):
+        result = self.install("--skip-nginx", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        packages = self.calls_of("apt-get install")[0].split()
+        self.assertIn("python3-venv", packages)
+        self.assertIn("postgresql", packages)
+        self.assertNotIn("python3-pip", packages)
+        self.assertNotIn("nginx", packages)
+        self.assertNotIn("openssl", packages)
+
+    def test_clean_install_uses_venv_pip_and_checks_imports_as_nabs(self):
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text(
+            '#!/bin/sh\necho "venv-python $* $(umask)" >> "$FAKE_CALLS"\n'
+            'case "$*" in *"import web_server"*) exit "${FAKE_IMPORT_FAIL:-0}" ;; esac\n'
+            "exit 0\n"
+        )
+        python.chmod(0o755)
+        result = self.install("--skip-nginx", NABS_SKIP_VENV="0", FAKE_IMPORT_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(self.call_log(), r"install -r requirements.txt 0?022")
+        self.assertNotIn("--upgrade pip", self.call_log())
+        self.assertIn("could not load", result.stderr)
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
+
+    def test_missing_packages_prevent_db_and_systemd_changes(self):
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text("#!/bin/sh\nexit 1\n")
+        python.chmod(0o755)
+        result = self.install("--skip-nginx", NABS_SKIP_VENV="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("PyPI", result.stderr)
+        self.assertFalse((self.app / "config.py").exists())
+        self.assertFalse(self.calls_of("psql"))
+        self.assertFalse(self.calls_of("systemctl start nabs"))
 
     def test_the_order_of_the_steps(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -387,6 +427,47 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         backups = list(self.systemd.glob("nabs-backup-*/nabs.service"))
         self.assertEqual(len(backups), 1)
         self.assertIn("User=root", backups[0].read_text())
+
+    def test_existing_environment_skips_apt_and_dependency_downloads(self):
+        self.make_existing_installation()
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text('#!/bin/sh\necho "venv-python $*" >> "$FAKE_CALLS"\nexit 0\n')
+        python.chmod(0o755)
+        result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        self.assertNotIn("-m pip", self.call_log())
+        self.assertIn("from waitress import create_server", self.call_log())
+
+    def test_existing_unit_with_missing_config_stops_before_packages(self):
+        self.make_existing_installation()
+        (self.app / "config.py").unlink()
+        result = self.install(NABS_SKIP_PACKAGES="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("original encryption key", result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        self.assertFalse((self.app / "config.py").exists())
+
+    def test_existing_environment_only_installs_missing_waitress(self):
+        self.make_existing_installation()
+        shutil.copy(ROOT / "requirements.txt", self.app / "requirements.txt")
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text(
+            '#!/bin/sh\necho "venv-python $*" >> "$FAKE_CALLS"\n'
+            'if [ "$1" = "-m" ]; then touch "$FAKE_STATE/waitress"; exit 0; fi\n'
+            'if [ "$2" = "from waitress import create_server" ]; then test -f "$FAKE_STATE/waitress"; exit $?; fi\n'
+            "exit 0\n"
+        )
+        python.chmod(0o755)
+        result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        self.assertEqual(len(self.calls_of("venv-python -m pip")), 1)
+        self.assertIn("install --no-deps waitress==", self.call_log())
 
     def test_active_worker_blocks_update(self):
         self.make_existing_installation()

@@ -24,6 +24,7 @@ after long passwords were saved: it would fail or cut them.
 
 import argparse
 import sys
+from pathlib import Path
 
 TABLE = "credentials"
 COLUMN = "credentials_password"
@@ -150,4 +151,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     sys.exit(main())

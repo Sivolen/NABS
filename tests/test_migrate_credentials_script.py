@@ -6,6 +6,9 @@ with --apply on a COPY of the database before the real one (see docs).
 
 import importlib.util
 import sys
+import shutil
+import subprocess
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -19,6 +22,25 @@ SCRIPT = (
 spec = importlib.util.spec_from_file_location("migrate_credentials_script", SCRIPT)
 script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
+
+
+class TestMigrationEntryPoint(unittest.TestCase):
+    def test_direct_execution_finds_config_in_project_root(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            shutil.copy(SCRIPT, scripts / SCRIPT.name)
+            (root / "config.py").write_text(
+                'DBPassword = "test"\nraise RuntimeError("found project config")\n'
+            )
+            result = subprocess.run(
+                [sys.executable, "-I", str(scripts / SCRIPT.name), "--apply"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertIn("found project config", result.stdout)
 
 
 class FakePostgres:

@@ -17,6 +17,9 @@
 # NABS_SERVICE_USER (default: nabs). The other NABS_* variables are test hooks.
 
 set -euo pipefail
+# The service account must be able to import root-installed dependencies.
+umask 022
+export PYTHONDONTWRITEBYTECODE=1
 
 SELF_SIGNED=0
 SKIP_NGINX=0
@@ -75,13 +78,25 @@ for unit in "${legacy[@]}" nabs.service; do
     fi
 done
 
+# An existing deployment already has its system packages and Python environment.
+updating=0
+if [[ -f "$SYSTEMD_DIR/nabs.service" || -L "$SYSTEMD_DIR/nabs.service" ]]; then
+    updating=1
+    [[ -s config.py ]] || die "Existing service has no config.py. Restore its configuration and original encryption key before updating."
+    if [[ "${NABS_SKIP_VENV:-0}" != 1 && ! -x venv/bin/python ]]; then
+        die "Existing service has no usable venv/bin/python. Check the application directory and restore its environment."
+    fi
+fi
+
 # ------------------------------------------------------------ 1. system packages
-if [[ "${NABS_SKIP_PACKAGES:-0}" != 1 ]]; then
-    log "1/11" "Installing system packages..."
+if [[ $updating -eq 0 && "${NABS_SKIP_PACKAGES:-0}" != 1 ]]; then
+    log "1/11" "Fresh installation: installing system packages with apt (Ubuntu may restart services)..."
+    packages=(python3 python3-venv postgresql git ca-certificates)
+    if [[ $SKIP_NGINX -eq 0 ]]; then packages+=(nginx openssl); fi
     priv apt-get update
-    priv apt-get install -y python3 python3-venv python3-pip postgresql git nginx openssl
+    priv apt-get install -y --no-install-recommends "${packages[@]}"
 else
-    log "1/11" "Skipping system packages (NABS_SKIP_PACKAGES=1)"
+    log "1/11" "Skipping system packages (existing installation or NABS_SKIP_PACKAGES=1)"
 fi
 
 # ------------------------------------------------------- 2. the service user (no root)
@@ -96,9 +111,42 @@ fi
 # ------------------------------------------------------- 3. Python environment
 if [[ "${NABS_SKIP_VENV:-0}" != 1 ]]; then
     log "3/11" "Python virtual environment and packages..."
-    [[ -d venv ]] || python3 -m venv venv
-    venv/bin/pip install --upgrade pip
-    venv/bin/pip install -r requirements.txt
+    # A checkout made under umask 077 can hide new files from the service.
+    if ! as_service_user test -r "$APP_DIR/nabs.py" || ! as_service_user test -r "$APP_DIR/web_server.py"; then
+        priv chgrp "$SERVICE_GROUP" "$APP_DIR"
+        priv chmod g+rx "$APP_DIR"
+        priv find app scripts -type d -exec chgrp "$SERVICE_GROUP" {} + -exec chmod g+rx {} +
+        priv find app scripts -type f -exec chgrp "$SERVICE_GROUP" {} + -exec chmod g+r {} +
+        for source in ./*.py; do
+            [[ "$source" != ./config.py && -f "$source" && ! -L "$source" ]] || continue
+            priv chgrp "$SERVICE_GROUP" "$source"
+            priv chmod g+r "$source"
+        done
+        as_service_user test -r "$APP_DIR/nabs.py" && as_service_user test -r "$APP_DIR/web_server.py" ||
+            die "$SERVICE_USER cannot read NABS. Check the permissions of every parent directory of $APP_DIR."
+    fi
+    if [[ $updating -eq 1 ]]; then
+        # 2.11 -> 2.12 adds only Waitress. Avoid resolving the full tree on an offline server.
+        if ! venv/bin/python -c 'from waitress import create_server' 2>/dev/null; then
+            requirement=$(grep -E '^waitress==[0-9.]+' requirements.txt)
+            venv/bin/python -m pip --disable-pip-version-check install --no-deps "$requirement" ||
+                die "Waitress is missing. Supply its wheel with PIP_FIND_LINKS and rerun the installer."
+        fi
+    else
+        [[ -x venv/bin/python ]] || python3 -m venv venv
+        venv/bin/python -m pip --disable-pip-version-check install -r requirements.txt ||
+            die "Python dependencies failed. Check access to PyPI and GitHub or configure a local pip mirror. The database and NABS units have not been changed."
+    fi
+    # Waitress may already be installed by root with umask 077.
+    if ! as_service_user ./venv/bin/python -c 'from waitress import create_server' 2>/dev/null; then
+        site=$(venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+        if [[ "$site" == "$APP_DIR"/venv/* && -d "$site/waitress" && ! -L "$site/waitress" ]]; then
+            priv find "$site/waitress" -type d -exec chgrp "$SERVICE_GROUP" {} + -exec chmod g+rx {} +
+            priv find "$site/waitress" -type f -exec chgrp "$SERVICE_GROUP" {} + -exec chmod g+r {} +
+        fi
+        as_service_user ./venv/bin/python -c 'from waitress import create_server' ||
+            die "$SERVICE_USER cannot import Waitress. Check access to venv and its site-packages."
+    fi
 else
     log "3/11" "Skipping the virtual environment (NABS_SKIP_VENV=1)"
 fi
@@ -135,8 +183,11 @@ helper check-config || die "Fix config.py (see above) and run the installer agai
 
 # ------------------------------------------------------- 5. PostgreSQL
 log "5/11" "PostgreSQL database and user (names and password come from config.py)..."
-if [[ "${NABS_SKIP_PACKAGES:-0}" != 1 ]]; then
-    priv systemctl start postgresql || true
+if [[ $updating -eq 0 && "${NABS_SKIP_PACKAGES:-0}" != 1 ]]; then
+    db_host=$(helper config-get DBHost)
+    case "$db_host" in
+        localhost|127.0.0.1|::1|"") priv systemctl start postgresql ;;
+    esac
 fi
 helper provision-db || die "Could not create the database or the user"
 
@@ -185,6 +236,8 @@ as_service_user test -r "$APP_DIR/nabs.py" ||
 log "9/11" "Database connection and schema..."
 helper db-check || die "The database is not usable with the settings of config.py"
 export FLASK_APP=app
+# Only the running web process should bootstrap the administrator.
+export NABS_COMPONENT=setup
 # Widens credentials_password to TEXT on an existing database (idempotent, never touches
 # the stored values). On a new database the table does not exist yet: nothing to do.
 if [[ -n "${NABS_MIGRATE_TEXT_CMD:-}" ]]; then
@@ -207,8 +260,16 @@ else
     "$PYTHON" scripts/prepare_restore_schema.py --all
 fi
 
+unset NABS_COMPONENT
+# The Flask CLI imports app as the installer user, which can leave root-owned log files.
+priv find logs -maxdepth 1 -type f -name '*.log' -exec chown "$SERVICE_USER:$SERVICE_GROUP" {} +
+if [[ "${NABS_SKIP_VENV:-0}" != 1 ]]; then
+    as_service_user env NABS_COMPONENT=setup ./venv/bin/python -B -c 'import web_server, scheduler_runner, restore_worker' ||
+        die "$SERVICE_USER could not load the web, scheduler or restore process. Check file permissions and dependencies."
+fi
+
 # ------------------------------------------------------- 10. services
-log "10/11" "systemd services..."
+log "10/11" "systemd service..."
 target="$SYSTEMD_DIR/nabs.service"
 rendered="$(mktemp)"
 trap 'rm -f "$rendered"' EXIT
