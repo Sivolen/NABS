@@ -69,9 +69,14 @@ cd /opt/NABS && git pull --ff-only &&
     test -f nabs.py && sudo bash ./Install_v2.sh --skip-nginx
 ```
 
-Флаг `--skip-nginx` подходит для уже настроенного прокси. Установщик обновляет venv,
-применяет миграции и проверяет схему. Файл config.py сохраняется. Можно добавить
-`WEB_THREADS = 8`. Старое значение GUNICORN_WORKERS больше не используется.
+Флаг `--skip-nginx` подходит для уже настроенного прокси. При наличии nabs.service
+установщик пропускает apt, требует существующие config.py и venv/bin/python
+и проверяет Waitress в существующем окружении. Для перехода с 2.11 на 2.12 он устанавливает только
+отсутствующую Waitress. Без доступа к PyPI заранее положите wheel из доверенного
+источника в /opt/wheels и передайте `sudo env PIP_NO_INDEX=1 PIP_FIND_LINKS=/opt/wheels bash ./Install_v2.sh --skip-nginx`.
+При ошибке импорта проверьте права пользователя nabs на каталог приложения и venv.
+Установщик применяет миграции и проверяет схему. Он сохраняет config.py.
+Можно добавить `WEB_THREADS = 8`. Старый параметр GUNICORN_WORKERS больше не используется.
 
 Установщик печатает путь к копии в `/etc/systemd/system/nabs-backup-*`.
 Он заменяет nabs.service, отключает старые службы и target, убирает привязки

@@ -52,17 +52,31 @@ sudo apt update && sudo apt-get install python3-venv nginx postgresql
 ```
 
 ## Quick install (recommended)
+
+Use a fresh Ubuntu server with systemd, Python 3.10 or newer and local PostgreSQL.
+The first run installs missing system packages with apt and the Python dependencies in
+`venv`. The host needs access to Ubuntu repositories, PyPI and GitHub. On servers using
+needrestart, system package changes may restart other services. Plan a maintenance window.
+
 ```bash
-cd /opt && sudo git clone https://github.com/Sivolen/NABS && cd NABS
-./Install_v2.sh --self-signed     # test installation with a self-signed certificate
-# production: put certs/cert.pem and certs/key.pem in place first, then
-./Install_v2.sh
+cd /opt
+sudo git clone --branch dev https://github.com/Sivolen/NABS
+cd NABS
+sudo bash ./Install_v2.sh --self-signed     # test installation
+# For production, supply certs/cert.pem and certs/key.pem first and use
+# sudo bash ./Install_v2.sh
 ```
+
+Verify `systemctl status nabs.service`, check `web`, `scheduler` and `restore` for
+`ready` in the journal, then open the [first login instructions](#automatic-admin-creation).
+The installer checks access using the service account. If the checkout is inside
+a private home directory, move it to a traversable directory such as /opt/NABS.
+
 For an existing installation, follow the [upgrade and rollback procedure](docs/DEPLOYMENT.md)
 **before pulling the code**. The installer keeps config.py, the existing database and nginx site.
 It backs up the previous unit files, enables a single nabs.service and runs it as the
 unprivileged nabs user. Use --skip-nginx when another proxy already handles TLS.
-The manual steps below do the same by hand.
+The manual steps below cover individual components.
 
 ## Clone repo and install dependencies
 * download and setup of virtual environment

@@ -17,8 +17,49 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pytest
-      - run: python -m pytest -q tests/test_installer.py tests/test_nabs_setup.py tests/test_nabs_supervisor.py
+      - run: python -m pytest -q tests/test_installer.py tests/test_nabs_setup.py tests/test_migrate_credentials_script.py tests/test_nabs_supervisor.py
       - run: |
           mkdir -p /tmp/nabs-unit
           sed 's|^ExecStart=.*|ExecStart=/bin/true|' supervisor/nabs.service > /tmp/nabs-unit/nabs.service
           systemd-analyze verify /tmp/nabs-unit/nabs.service
+
+  fresh-install:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from a clean checkout with Ubuntu Python and PostgreSQL
+        run: |
+          set -euo pipefail
+          sudo mkdir -m 755 /opt/NABS
+          git archive HEAD | sudo tar -x -C /opt/NABS
+          cd /opt/NABS
+          test ! -e config.py
+          test ! -d venv
+          test ! -d migrations
+          sudo chmod 600 web_server.py
+          sudo bash -c 'umask 077; exec ./Install_v2.sh --self-signed'
+      - name: Check all three components, the first administrator and HTTPS
+        run: |
+          set -euo pipefail
+          cd /opt/NABS
+          sudo systemctl is-enabled nabs.service
+          sudo systemctl is-active nabs.service
+          sudo -u nabs ./venv/bin/python scripts/nabs_setup.py db-check
+          for component in web scheduler restore; do
+            sudo journalctl -u nabs.service -b --no-pager | grep -F "[$component] ready"
+          done
+          test "$(sudo -u postgres psql -d nabs -Atc "SELECT count(*) FROM users WHERE role='sadmin'")" = 1
+          sudo nginx -t
+          curl -kfsS --max-time 10 -o /dev/null https://127.0.0.1/login
+      - name: Repeat offline and verify secrets and service startup
+        run: |
+          set -euo pipefail
+          cd /opt/NABS
+          before=$(sudo sha256sum config.py)
+          sudo systemctl stop nabs.service
+          sudo chmod 700 venv/lib/python*/site-packages/waitress
+          sudo env PIP_NO_INDEX=1 PIP_NO_CACHE_DIR=1 bash ./Install_v2.sh --self-signed
+          test "$before" = "$(sudo sha256sum config.py)"
+          sudo systemctl is-active nabs.service
+          curl -fsS --max-time 10 -o /dev/null http://127.0.0.1:8000/login
