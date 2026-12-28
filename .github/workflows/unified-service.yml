@@ -45,7 +45,22 @@ jobs:
           test ! -d venv
           test ! -d migrations
           sudo chmod 600 web_server.py
-          sudo bash -c 'umask 077; exec ./Install_v2.sh --self-signed'
+          log="$RUNNER_TEMP/nabs-install.log"
+          if ! sudo bash -c 'umask 077; exec ./Install_v2.sh --self-signed' 2>&1 | tee "$log"; then
+            stage=$(grep -E '^\[[0-9]+/11\]' "$log" | tail -1 || true)
+            echo "::error title=Installer stage::${stage:-Preflight}"
+            if [[ "$stage" == "[11/11]"* ]]; then
+              sudo journalctl -u nginx.service -b -n 50 --no-pager -o cat |
+                grep -Ei 'emerg|bind\(|failed to start|permission denied|address already in use' |
+                tail -n 4 | while IFS= read -r line; do
+                  echo "::error title=nginx::$line"
+                done || true
+              sudo ss -H -ltnp 'sport = :80 or sport = :443' | while IFS= read -r line; do
+                echo "::notice title=HTTP listener::$line"
+              done
+            fi
+            exit 1
+          fi
       - name: Check all three components, the first administrator and HTTPS
         run: |
           set -euo pipefail
