@@ -8,7 +8,6 @@ import importlib.util
 import os
 import shutil
 import stat
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -381,19 +380,14 @@ class TestDatabaseCheck(unittest.TestCase):
 
 class TestRender(unittest.TestCase):
     def test_units_are_fitted_to_the_directory_and_the_user(self):
-        for name in (
-            "nabs.service",
-            "nabs-scheduler.service",
-            "nabs-restore-worker.service",
-        ):
-            text = setup.render_file(
-                ROOT / "supervisor" / name, "/srv/nabs", "svc-nabs", "svc-grp"
-            )
-            self.assertNotIn("/opt/NABS", text)
-            self.assertIn("WorkingDirectory=/srv/nabs", text)
-            self.assertIn("User=svc-nabs", text)
-            self.assertNotIn("User=root", text)
-            self.assertIn("ReadWritePaths=/srv/nabs/logs", text)
+        text = setup.render_file(
+            ROOT / "supervisor" / "nabs.service", "/srv/nabs", "svc-nabs", "svc-grp"
+        )
+        self.assertNotIn("/opt/NABS", text)
+        self.assertIn("WorkingDirectory=/srv/nabs", text)
+        self.assertIn("User=svc-nabs", text)
+        self.assertNotIn("User=root", text)
+        self.assertIn("ReadWritePaths=/srv/nabs/logs", text)
 
     def test_the_defaults_change_nothing(self):
         path = ROOT / "supervisor" / "nabs.service"
@@ -408,8 +402,6 @@ class TestRender(unittest.TestCase):
     def test_services_do_not_run_as_root(self):
         for name in (
             "nabs.service",
-            "nabs-scheduler.service",
-            "nabs-restore-worker.service",
             "nabs.conf",
         ):
             text = (ROOT / "supervisor" / name).read_text()

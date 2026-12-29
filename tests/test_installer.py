@@ -35,10 +35,11 @@ STUBS = {
     "useradd": "exit 0",
     "apt-get": "exit 0",
     "journalctl": "exit 0",
+    "ss": "exit 0",
     "sleep": "exit 0",
     "migrate_text": "exit 0",
     "restore_schema": '[ -n "$FAKE_RESTORE_SCHEMA_FAIL" ] && exit 1; exit 0',
-    "systemctl": '[ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
+    "systemctl": '[ "$1" = "show" ] && { echo "${FAKE_UNIT_STATE:-inactive}"; exit 0; }; [ "$1" = "enable" ] && exit "${FAKE_ENABLE_FAIL:-0}"; [ "$1 $3" = "is-active nginx" ] && exit "${FAKE_NGINX_INACTIVE:-0}"; [ "$1 $2" = "start nginx" ] && exit "${FAKE_NGINX_START_FAIL:-0}"; [ "$1" = "is-active" ] && exit "${FAKE_INACTIVE:-0}"; exit 0',
     "nginx": '[ "$1" = "-t" ] && exit "${FAKE_NGINX_FAIL:-0}"; exit 0',
     "flask": '[ "$1 $2" = "db init" ] && mkdir -p migrations; exit 0',
     "openssl": """
@@ -80,7 +81,7 @@ class InstallerCase(unittest.TestCase):
             self.nginx / "sites-enabled",
         ):
             directory.mkdir(parents=True)
-        for name in ("Install_v2.sh", "config_example.py"):
+        for name in ("Install_v2.sh", "config_example.py", "nabs.py", "web_server.py"):
             shutil.copy(ROOT / name, self.app / name)
         shutil.copytree(ROOT / "scripts", self.app / "scripts")
         shutil.copytree(ROOT / "supervisor", self.app / "supervisor")
@@ -208,6 +209,48 @@ class TestCleanInstallation(InstallerCase):
         self.assertIn("chown -R nabs:nabs logs backups user_uploads", self.call_log())
         self.assertIn("chgrp nabs config.py", self.call_log())
 
+    def test_clean_install_without_nginx_only_requests_required_packages(self):
+        result = self.install("--skip-nginx", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        packages = self.calls_of("apt-get install")[0].split()
+        self.assertIn("python3-venv", packages)
+        self.assertIn("postgresql", packages)
+        self.assertNotIn("python3-pip", packages)
+        self.assertNotIn("nginx", packages)
+        self.assertNotIn("openssl", packages)
+
+    def test_clean_install_uses_venv_pip_and_checks_imports_as_nabs(self):
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text(
+            '#!/bin/sh\necho "venv-python $* $(umask)" >> "$FAKE_CALLS"\n'
+            'case "$*" in *"import web_server"*) exit "${FAKE_IMPORT_FAIL:-0}" ;; esac\n'
+            "exit 0\n"
+        )
+        python.chmod(0o755)
+        result = self.install("--skip-nginx", NABS_SKIP_VENV="0", FAKE_IMPORT_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        pip_calls = self.calls_of("venv-python -m pip ")
+        self.assertEqual(len(pip_calls), 1, pip_calls)
+        self.assertRegex(pip_calls[0], r" install -r requirements[.]txt 0?022$")
+        self.assertNotIn("--upgrade pip", pip_calls[0])
+        self.assertIn("could not load", result.stderr)
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
+
+    def test_missing_packages_prevent_db_and_systemd_changes(self):
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text("#!/bin/sh\nexit 1\n")
+        python.chmod(0o755)
+        result = self.install("--skip-nginx", NABS_SKIP_VENV="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("PyPI", result.stderr)
+        self.assertFalse((self.app / "config.py").exists())
+        self.assertFalse(self.calls_of("psql"))
+        self.assertFalse(self.calls_of("systemctl start nabs"))
+
     def test_the_order_of_the_steps(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
         order = [
@@ -221,9 +264,8 @@ class TestCleanInstallation(InstallerCase):
             self.position(
                 "systemctl daemon-reload"
             ),  # ... and only then the services start
-            self.position("systemctl enable nabs nabs-scheduler nabs-restore-worker"),
-            self.position("systemctl restart nabs nabs-scheduler"),
-            self.position("systemctl start nabs-restore-worker"),
+            self.position("systemctl enable nabs.service"),
+            self.position("systemctl start nabs.service"),
             self.position("nginx -t"),  # nginx is checked before it is reloaded
             self.position("systemctl reload nginx"),
         ]
@@ -231,35 +273,28 @@ class TestCleanInstallation(InstallerCase):
 
     def test_units_run_as_the_service_user_from_the_installation_directory(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        for name in (
-            "nabs.service",
-            "nabs-scheduler.service",
-            "nabs-restore-worker.service",
-        ):
-            text = (self.systemd / name).read_text()
-            self.assertIn("User=nabs", text)
-            self.assertIn("Group=nabs", text)
-            for line in text.splitlines():
-                if line.startswith(("User=", "Group=")):
-                    self.assertNotIn("root", line)
-            self.assertIn(f"WorkingDirectory={self.app}", text)
-            self.assertIn(f"ExecStart={self.app}/venv/bin/", text)
-            self.assertIn(f"ReadWritePaths={self.app}/logs", text)
-            self.assertNotIn("/opt/NABS", text)
+        text = (self.systemd / "nabs.service").read_text()
+        self.assertIn("User=nabs", text)
+        self.assertIn("Group=nabs", text)
+        for line in text.splitlines():
+            if line.startswith(("User=", "Group=")):
+                self.assertNotIn("root", line)
+        self.assertIn(f"WorkingDirectory={self.app}", text)
+        self.assertIn(f"ExecStart={self.app}/venv/bin/", text)
+        self.assertIn(f"ReadWritePaths={self.app}/logs", text)
+        self.assertNotIn("/opt/NABS", text)
 
-    def test_all_services_are_installed_enabled_and_started(self):
+    def test_one_service_waits_for_readiness(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
-        self.assertTrue((self.systemd / "nabs.service").exists())
-        self.assertTrue(
-            (self.systemd / "nabs-scheduler.service").exists()
-        )  # was missing before
-        self.assertTrue((self.systemd / "nabs-restore-worker.service").exists())
-        self.assertIn(
-            "systemctl enable nabs nabs-scheduler nabs-restore-worker",
-            self.call_log(),
+        unit = (self.systemd / "nabs.service").read_text()
+        self.assertIn("Type=notify", unit)
+        self.assertIn("KillMode=mixed", unit)
+        self.assertIn("/nabs.py", unit)
+        self.assertEqual(
+            list(self.systemd.glob("*.service")), [self.systemd / "nabs.service"]
         )
-        self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
-        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
+        self.assertIn("systemctl enable nabs.service", self.call_log())
+        self.assertIn("systemctl start nabs.service", self.call_log())
 
     def test_nginx_uses_the_certificate_files_that_exist(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -348,6 +383,23 @@ class TestUsingExistingCertificates(InstallerCase):
         self.assertFalse((self.nginx / "sites-available" / "nabs").exists())
         self.assertTrue((self.nginx / "sites-enabled" / "default").exists())
 
+    def test_inactive_nginx_starts_after_config_check(self):
+        result = self.install("--self-signed", FAKE_NGINX_INACTIVE="3")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(
+            self.position("nginx -t"), self.position("systemctl start nginx")
+        )
+        self.assertNotIn("systemctl reload nginx", self.call_log())
+
+    def test_failed_nginx_start_reports_journal_and_ports(self):
+        result = self.install(
+            "--self-signed", FAKE_NGINX_INACTIVE="3", FAKE_NGINX_START_FAIL="1"
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.calls_of("journalctl -u nginx.service"))
+        self.assertIn("ports 80/443", result.stderr)
+        self.assertNotIn("systemctl restart nginx", self.call_log())
+
     def test_nginx_is_not_started_when_its_config_is_invalid(self):
         result = self.install("--self-signed", FAKE_NGINX_FAIL="1")
         self.assertNotEqual(result.returncode, 0)
@@ -392,23 +444,75 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         text = (self.systemd / "nabs.service").read_text()
         self.assertIn("User=nabs", text)
         self.assertNotIn("User=root", text)
-        backups = list(self.systemd.glob("nabs.service.bak-*"))
+        backups = list(self.systemd.glob("nabs-backup-*/nabs.service"))
         self.assertEqual(len(backups), 1)
         self.assertIn("User=root", backups[0].read_text())
 
-    def test_a_unit_with_its_own_user_is_kept(self):
+    def test_existing_environment_skips_apt_and_dependency_downloads(self):
         self.make_existing_installation()
-        (self.systemd / "nabs-restore-worker.service").write_text(
-            "[Service]\nUser=custom\nExecStart=/mine\n"
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text('#!/bin/sh\necho "venv-python $*" >> "$FAKE_CALLS"\nexit 0\n')
+        python.chmod(0o755)
+        result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        self.assertFalse(self.calls_of("venv-python -m pip "))
+        self.assertIn(
+            "venv-python -c from waitress import create_server", self.call_log()
         )
-        self.assertEqual(self.install().returncode, 0)
-        self.assertEqual(
-            (self.systemd / "nabs-scheduler.service").read_text(),
-            "[Service]\nUser=custom\nExecStart=/mine\n",
+
+    def test_existing_unit_with_missing_config_stops_before_packages(self):
+        self.make_existing_installation()
+        (self.app / "config.py").unlink()
+        result = self.install(NABS_SKIP_PACKAGES="0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("original encryption key", result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        self.assertFalse((self.app / "config.py").exists())
+
+    def test_existing_environment_only_installs_missing_waitress(self):
+        self.make_existing_installation()
+        shutil.copy(ROOT / "requirements.txt", self.app / "requirements.txt")
+        venv = self.app / "venv" / "bin"
+        venv.mkdir(parents=True)
+        python = venv / "python"
+        python.write_text(
+            '#!/bin/sh\necho "venv-python $*" >> "$FAKE_CALLS"\n'
+            'if [ "$1" = "-m" ]; then touch "$FAKE_STATE/waitress"; exit 0; fi\n'
+            'if [ "$2" = "from waitress import create_server" ]; then test -f "$FAKE_STATE/waitress"; exit $?; fi\n'
+            "exit 0\n"
         )
-        self.assertEqual(
-            (self.systemd / "nabs-restore-worker.service").read_text(),
-            "[Service]\nUser=custom\nExecStart=/mine\n",
+        python.chmod(0o755)
+        result = self.install(NABS_SKIP_VENV="0", NABS_SKIP_PACKAGES="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.calls_of("apt-get"))
+        pip_calls = self.calls_of("venv-python -m pip ")
+        self.assertEqual(len(pip_calls), 1, pip_calls)
+        self.assertRegex(pip_calls[0], r" install --no-deps waitress==[0-9.]+$")
+
+    def test_active_worker_blocks_update(self):
+        self.make_existing_installation()
+        (self.systemd / "nabs-restore-worker.service").write_text("old")
+        result = self.install(FAKE_UNIT_STATE="active")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("nabs-restore-worker.service is active", result.stderr)
+        self.assertFalse(self.calls_of("flask"))
+
+    def test_failed_enable_restores_previous_service_before_start(self):
+        self.make_existing_installation()
+        result = self.install(FAKE_ENABLE_FAIL="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
+        self.assertIn("ExecStart=/old", (self.systemd / "nabs.service").read_text())
+
+    def test_failed_start_restores_legacy_files(self):
+        self.make_existing_installation()
+        self.assertNotEqual(self.install(FAKE_INACTIVE="3").returncode, 0)
+        self.assertIn("User=root", (self.systemd / "nabs.service").read_text())
+        self.assertIn(
+            "User=custom", (self.systemd / "nabs-scheduler.service").read_text()
         )
 
     def test_the_schema_is_upgraded_not_recreated(self):
@@ -431,14 +535,14 @@ class TestUpdateOfAnExistingInstallation(InstallerCase):
         self.make_existing_installation()
         result = self.install(FAKE_RESTORE_SCHEMA_FAIL="1")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.calls_of("systemctl"), [])
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_services_are_restarted_after_the_update(self):
         self.make_existing_installation()
         self.assertEqual(self.install().returncode, 0)
-        self.assertIn("systemctl restart nabs nabs-scheduler", self.call_log())
-        self.assertIn("systemctl start nabs-restore-worker", self.call_log())
-        self.assertNotIn("systemctl restart nabs-restore-worker", self.call_log())
+        self.assertIn("systemctl disable nabs-scheduler.service", self.call_log())
+        self.assertFalse((self.systemd / "nabs-scheduler.service").exists())
+        self.assertIn("systemctl start nabs.service", self.call_log())
 
     def test_running_the_installer_twice_changes_nothing_the_second_time(self):
         self.assertEqual(self.install("--self-signed").returncode, 0)
@@ -473,7 +577,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertIn("Do NOT generate a new CREDENTIALS_ENCRYPTION_KEY", result.stderr)
         self.assertEqual((self.app / "config.py").read_text(), text)  # untouched
         self.assertEqual(self.sql(), "")  # the database is not reached
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_a_database_that_cannot_be_used_stops_before_the_schema_and_the_services(
         self,
@@ -483,7 +587,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.calls_of("flask"), [])
         self.assertEqual(self.calls_of("migrate_text"), [])
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
         self.assertIn("The database is not usable", result.stderr)
 
     def test_the_service_user_must_be_able_to_read_the_config(self):
@@ -491,7 +595,7 @@ class TestFailuresStopEarlyAndSafely(InstallerCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cannot read", result.stderr)
         self.assertEqual(self.calls_of("flask"), [])
-        self.assertNotIn("systemctl restart nabs nabs-scheduler", self.call_log())
+        self.assertNotIn("systemctl start nabs.service", self.call_log())
 
     def test_a_service_that_does_not_start_is_reported(self):
         result = self.install("--self-signed", FAKE_INACTIVE="3")

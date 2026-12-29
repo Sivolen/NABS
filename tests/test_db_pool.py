@@ -2,7 +2,7 @@
 TZ 7: the PostgreSQL connection budget, the pool settings and the recovery from
 exhausted / broken connections.
 
-The calculation, the URL building, the gunicorn config and the report are tested with
+The calculation, the URL building, the report are tested with
 no database at all. The tests of a REAL SQLAlchemy pool (exhaustion, recovery after a
 dropped connection) need SQLAlchemy and are skipped when it is not installed.
 """
@@ -121,27 +121,6 @@ class TestEngineOptions(unittest.TestCase):
         self.assertIs(options["pool_pre_ping"], True)
 
 
-class TestWorkers(unittest.TestCase):
-    def test_formula_and_cap(self):
-        self.assertEqual(pool.worker_count(1), 3)
-        self.assertEqual(pool.worker_count(2), 5)
-        self.assertEqual(pool.worker_count(4), 9)
-        self.assertEqual(pool.worker_count(8), 9)  # capped
-        self.assertEqual(pool.worker_count(64), 9)
-
-    def test_override_from_config(self):
-        self.assertEqual(pool.worker_count(4, 3), 3)
-        self.assertEqual(pool.worker_count(4, 16), 16)
-
-    def test_a_wrong_override_means_automatic(self):
-        for value in (None, 0, -2, 65, "4", 2.5, True):
-            self.assertEqual(pool.worker_count(4, value), 9, repr(value))
-
-    def test_never_less_than_one(self):
-        self.assertEqual(pool.worker_count(0), 3)
-        self.assertEqual(pool.worker_count(None), 3)
-
-
 class TestBudget(unittest.TestCase):
     def test_the_old_settings_could_exhaust_postgresql(self):
         old = {"pool_size": 30, "max_overflow": 15}
@@ -155,15 +134,15 @@ class TestBudget(unittest.TestCase):
         estimate = pool.estimate_connections(9, pool.engine_options({}))
         self.assertEqual(estimate["web"], 54)
         self.assertEqual(estimate["scheduler"], 9)  # 6 (Flask pool) + 3 (job store)
-        self.assertEqual(estimate["total"], 54 + 9 + 2)
+        self.assertEqual(estimate["total"], 54 + 9 + 6 + 2)
         available = pool.available_for_nabs(100, 3)
         level, _ = pool.assess(estimate["total"], available)
         self.assertEqual(level, "ok")
 
     def test_other_applications_are_taken_into_account(self):
         estimate = pool.estimate_connections(9, pool.engine_options({}))
-        available = pool.available_for_nabs(100, 3, used_by_others=30)
-        self.assertEqual(available, 67)
+        available = pool.available_for_nabs(100, 3, used_by_others=20)
+        self.assertEqual(available, 77)
         self.assertEqual(pool.assess(estimate["total"], available)[0], "warning")
         self.assertEqual(
             pool.assess(estimate["total"], pool.available_for_nabs(100, 3, 50))[0],
@@ -259,45 +238,6 @@ class TestApplicationConfiguration(unittest.TestCase):
         self.assertIn("jobstore_engine_options()", scheduler)
 
 
-class TestGunicornConfig(unittest.TestCase):
-    def setUp(self):
-        self.module = load("nabs_gunicorn_test", "supervisor/config_gunicorn.py")
-
-    def test_workers_follow_the_budget(self):
-        self.assertIsInstance(self.module.workers, int)
-        self.assertGreaterEqual(self.module.workers, 1)
-        self.assertLessEqual(
-            self.module.workers, 9
-        )  # config.py of the test has no override
-
-    def test_the_old_formula_is_gone(self):
-        text = (ROOT / "supervisor" / "config_gunicorn.py").read_text()
-        self.assertNotIn("workers = multiprocessing.cpu_count() * 2 + 1", text)
-
-    def test_the_worker_starts_with_an_empty_pool(self):
-        app, db = MagicMock(), MagicMock()
-        fake_app_module = types.ModuleType("app")
-        fake_app_module.app, fake_app_module.db = app, db
-        with patch.dict(sys.modules, {"app": fake_app_module}):
-            self.module.post_fork(MagicMock(), MagicMock())
-        app.app_context.assert_called_once()
-        db.engine.dispose.assert_called_once_with(close=False)
-
-    def test_a_failing_reset_does_not_stop_the_worker(self):
-        app, db = MagicMock(), MagicMock()
-        db.engine.dispose.side_effect = RuntimeError("boom")
-        fake_app_module = types.ModuleType("app")
-        fake_app_module.app, fake_app_module.db = app, db
-        server = MagicMock()
-        with patch.dict(sys.modules, {"app": fake_app_module}):
-            self.module.post_fork(server, MagicMock())  # must not raise
-        server.log.error.assert_called_once()
-
-    def test_the_hook_preloads_nothing_new(self):
-        self.assertTrue(self.module.preload_app)
-        self.assertTrue(callable(self.module.post_fork))
-
-
 class TestConnectionReport(unittest.TestCase):
     SERVER = {"max_connections": 100, "reserved": 3, "nabs_now": 7, "others_now": 2}
 
@@ -308,7 +248,7 @@ class TestConnectionReport(unittest.TestCase):
         lines, code = self.report()
         self.assertEqual(code, 0)
         self.assertIn("OK", lines[-1])
-        self.assertIn("web 54 + scheduler 9 + admin 2 = 65", " ".join(lines))
+        self.assertIn("web 6 + scheduler 9 + restore 6 + admin 2 = 23", " ".join(lines))
 
     def test_the_old_pool_settings_are_an_error(self):
         lines, code = self.report(
@@ -319,19 +259,19 @@ class TestConnectionReport(unittest.TestCase):
         self.assertIn("ERROR", lines[-1])
 
     def test_other_clients_can_be_given_by_the_administrator(self):
-        # worst case 65; available = 100 - 3 - other clients
+        # worst case 23; available = 100 - 3 - other clients
         self.assertEqual(self.report(other_clients=0)[1], 0)  # 97 available: ok
         self.assertEqual(
-            self.report(other_clients=25)[1], 1
-        )  # 72 available: 65 > 80%: warning
+            self.report(other_clients=70)[1], 1
+        )  # 27 available: 23 > 80%: warning
         self.assertEqual(
-            self.report(other_clients=40)[1], 2
-        )  # 57 available: does not fit
-        self.assertEqual(self.report(other_clients=60)[1], 2)
+            self.report(other_clients=75)[1], 2
+        )  # 22 available: does not fit
+        self.assertEqual(self.report(other_clients=80)[1], 2)
 
     def test_the_worker_override(self):
         lines, _ = self.report(workers_override=3)
-        self.assertIn("3 gunicorn workers", lines[1])
+        self.assertIn("3 web process(es)", lines[1])
 
     def test_the_report_never_contains_secrets(self):
         lines, _ = self.report(settings={"DB_POOL_SIZE": 2})
@@ -432,12 +372,17 @@ class TestRealPool(unittest.TestCase):
 
     def test_dispose_gives_a_fresh_pool(self):
         engine = self.make(pool_size=1, max_overflow=0)
+        old_pool = engine.pool
         with engine.connect() as connection:
             connection.execute(self.text("select 1"))
         engine.dispose(close=False)  # what post_fork does in a worker
-        with engine.connect() as connection:
-            self.assertEqual(connection.execute(self.text("select 1")).scalar(), 1)
-        engine.dispose()
+        try:
+            with engine.connect() as connection:
+                self.assertEqual(connection.execute(self.text("select 1")).scalar(), 1)
+        finally:
+            engine.dispose()
+            # This test does not fork: both pools still own connections in this process.
+            old_pool.dispose()
 
     def test_an_unreachable_database_is_an_error(self):
         from sqlalchemy import create_engine

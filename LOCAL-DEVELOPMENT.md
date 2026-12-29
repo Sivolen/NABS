@@ -28,7 +28,7 @@ CREDENTIALS_ENCRYPTION_KEY после сохранения паролей уст
 ## Зависимости
 
 `requirements.txt` — исходный список проекта. `requirements-windows.txt` — отдельный
-список для локального Windows-окружения. Gunicorn, supervisor и jeepney исключены:
+список для локального Windows-окружения. supervisor и jeepney исключены:
 для локального веб-сервера используется Flask, без Linux-служб.
 Установленные версии сохранены в `requirements-windows.lock.txt` (локальный файл).
 

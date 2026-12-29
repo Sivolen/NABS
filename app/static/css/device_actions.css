@@ -1,0 +1,93 @@
+.device-actions {
+    --actions-surface: #f5f6f8;
+    --actions-border: #dce0e4;
+    --actions-icon: #4b5563;
+    --actions-hover: #e8eaed;
+    --actions-accent: #b13d23;
+    --actions-accent-surface: rgba(250, 96, 62, 0.12);
+    --actions-accent-hover: rgba(250, 96, 62, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: 0.125rem;
+    min-width: max-content;
+    padding: 0.1875rem;
+    background: var(--actions-surface);
+    border: 1px solid var(--actions-border);
+    border-radius: 0.55rem;
+}
+
+[data-theme="dark"] .device-actions {
+    --actions-surface: #25282c;
+    --actions-border: #40454b;
+    --actions-icon: #d0d5dc;
+    --actions-hover: #353a40;
+    --actions-accent: #ff9b84;
+    --actions-accent-surface: rgba(250, 96, 62, 0.14);
+    --actions-accent-hover: rgba(250, 96, 62, 0.23);
+}
+
+.device-actions .device-action {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    flex: 0 0 1.75rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: var(--actions-icon);
+    font-size: 1rem;
+    line-height: 1;
+    text-decoration: none;
+    box-shadow: none;
+}
+
+.device-actions .device-action--primary {
+    color: var(--actions-accent);
+    background: var(--actions-accent-surface);
+}
+
+.device-actions .device-action:not(.disabled):not(:disabled):is(:hover, :active) {
+    color: var(--actions-accent) !important;
+    background: var(--actions-hover);
+    border-color: transparent;
+}
+
+.device-actions .device-action--primary:not(:disabled):is(:hover, :active) {
+    background: var(--actions-accent-hover);
+}
+
+.device-actions .device-action:focus-visible {
+    outline: 2px solid #fa603e;
+    outline-offset: 1px;
+}
+
+.device-actions .device-action.disabled,
+.device-actions .device-action:disabled {
+    color: var(--actions-icon) !important;
+    background: transparent;
+    border-color: transparent;
+    opacity: 0.42;
+}
+
+.device-actions .device-action[aria-disabled="true"] {
+    cursor: default;
+    pointer-events: auto;
+}
+
+.device-actions .device-action[aria-busy="true"] {
+    color: var(--actions-accent) !important;
+    background: var(--actions-accent-surface);
+    opacity: 1;
+    cursor: progress;
+}
+
+.device-actions .spinner-border { width: 0.9rem; height: 0.9rem; }
+
+@media (max-width: 767px) {
+    .device-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+}

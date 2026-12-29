@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Scheduler Settings{% endblock %}
 {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/scheduler.css') }}">
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/">Home</a></li>
@@ -25,39 +26,56 @@
             </div>
 
             <div class="row mb-3">
-                <div class="col-sm-3">
-                    <label for="trigger_type" class="form-label">Trigger Type</label>
-                    <select class="form-select" id="trigger_type" name="trigger_type">
+                <div class="col-md-4 col-xl-3">
+                    <label for="schedule-mode" class="form-label">Schedule type</label>
+                    <select class="form-select" id="schedule-mode">
                         <option value="interval" {% if settings.trigger_type == 'interval' %}selected{% endif %}>Interval (seconds)</option>
-                        <option value="cron" {% if settings.trigger_type == 'cron' %}selected{% endif %}>Cron Expression</option>
+                        <option value="weekly">Days and times</option>
+                        <option value="advanced" {% if settings.trigger_type == 'cron' %}selected{% endif %}>Advanced (Cron expression)</option>
                     </select>
+                    <input type="hidden" id="trigger_type" name="trigger_type" value="{{ settings.trigger_type }}">
                 </div>
-                <div class="col-sm-4 interval-options">
+                <div class="col-md-8 col-xl-5 interval-options" {% if settings.trigger_type != 'interval' %}hidden{% endif %}>
                     <label for="interval_seconds" class="form-label">Interval (seconds)</label>
                     <input type="number" class="form-control" id="interval_seconds" name="interval_seconds" value="{{ settings.interval_seconds }}" min="60">
                     <div class="form-text">Minimum interval is 60 seconds.</div>
                 </div>
-                <div class="col-sm-5 cron-options" style="display: none;">
-                    <label for="cron_expression" class="form-label">Cron Expression</label>
-                    <input type="text" class="form-control" id="cron_expression" name="cron_expression" value="{{ settings.cron_expression }}" placeholder="0 2 * * *">
-                    <div class="form-text">Example: '0 2 * * *' for daily at 2:00 AM.</div>
+                <div class="col-md-8 col-xl-9" id="weekly-schedule" hidden>
+                        <label class="form-label">Days of week</label>
+                        <div class="scheduler-days mb-3" role="group" aria-label="Days of week">
+                            {% for day in ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] %}
+                            <input type="checkbox" class="btn-check schedule-day" id="schedule-day-{{ day }}" value="{{ day }}" checked autocomplete="off">
+                            <label class="btn btn-outline-secondary btn-sm" for="schedule-day-{{ day }}">{{ day|capitalize }}</label>
+                            {% endfor %}
+                        </div>
+                        <label class="form-label" for="schedule-time">Run times ({{ scheduler_timezone }})</label>
+                        <div id="schedule-times" class="scheduler-times"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="schedule-add-time"><i class="bi bi-plus-lg"></i> Add time</button>
+                        <div id="schedule-validation" class="form-text" role="status"></div>
+                </div>
+                <div class="col-md-8 col-xl-7 cron-options" {% if settings.trigger_type != 'cron' %}hidden{% endif %}>
+                    <label for="cron_expression" class="form-label">Cron expression</label>
+                    <input type="text" class="form-control" id="cron_expression" name="cron_expression" value="{{ settings.cron_expression }}" placeholder="0 2 * * *" maxlength="100">
+                    <div class="form-text">Use advanced mode for monthly schedules or complex expressions.</div>
                 </div>
             </div>
 
             <div class="row mb-3">
                 <div class="col-sm-12">
-                    <div class="alert alert-{% if settings.scheduler_running %}info{% else %}danger{% endif %}">
-                        <strong>Scheduler service:</strong>
+                    <div class="scheduler-service" role="status">
+                        <span class="scheduler-service__dot {% if settings.scheduler_running %}is-running{% endif %}" aria-hidden="true"></span>
+                        <span><strong>Scheduler service</strong> ·
                         {% if settings.scheduler_running %}
-                            ✅ Running.
+                            Running
                         {% else %}
-                            ❌ Not running. Start with: systemctl start nabs-scheduler
+                            Not running. Check <code>journalctl -u nabs.service -n 50</code>
                         {% endif %}
                         {% if settings.is_enabled %}
-                            (enabled in DB)
+                            · Enabled
                         {% else %}
-                            (disabled in DB)
+                            · Disabled
                         {% endif %}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -66,28 +84,37 @@
                 <i class="bi bi-save2"></i> Save Settings
             </button>
         </form>
+        <hr>
+        <h6><i class="bi bi-calendar-event"></i> Upcoming backups</h6>
+        <p class="text-muted small">Time zone: {{ scheduler_timezone }}</p>
+        {% if next_runs %}
+        <ul class="list-group list-group-flush mb-3">
+            {% for run in next_runs %}<li class="list-group-item px-0"><time>{{ run }}</time></li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-muted">No upcoming run reported by the scheduler.</p>
+        {% endif %}
+        <h6 class="mt-3"><i class="bi bi-clock-history"></i> Last bulk backup</h6>
+        {% if last_run %}
+        {% set run_labels = {'partial': 'Incomplete: some devices were busy', 'running': 'Started; completion not recorded', 'completed': 'Completed', 'errors': 'Completed with device errors', 'failed': 'Failed'} %}
+        <div class="d-flex flex-wrap gap-3 mb-3 align-items-center">
+            <span class="badge {% if last_run.status == 'completed' %}text-bg-success{% elif last_run.status in ('failed', 'errors') %}text-bg-danger{% else %}text-bg-secondary{% endif %}">{{ run_labels.get(last_run.status, last_run.status) }}</span>
+            <span>Started: {{ last_run.started_at }}</span>
+            {% if last_run.finished_at %}<span>Finished: {{ last_run.finished_at }}</span>{% endif %}
+            {% if last_run.total is not none %}<span>{{ last_run.total }} devices · {{ last_run.failed }} errors</span>{% endif %}
+        </div>
+        {% else %}
+        <p class="text-muted">No bulk backup result recorded yet.</p>
+        {% endif %}
+        <button class="btn btn-outline-primary" type="button" id="scheduler-run-now" data-bulk-backup="scheduler-run-message" data-url="{{ url_for('run_backup_now') }}"><i class="bi bi-play-circle"></i> Run backup now</button>
+        <span class="small ms-2" id="scheduler-run-message" role="status"></span>
     </div>
 </div>
 
+{% include '_run_backup.html' %}
+<script src="{{ url_for('static', filename='js/scheduler_schedule.js') }}"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const triggerTypeSelect = document.getElementById('trigger_type');
-        const intervalOptions = document.querySelector('.interval-options');
-        const cronOptions = document.querySelector('.cron-options');
-
-        function toggleOptions() {
-            if (triggerTypeSelect.value === 'interval') {
-                intervalOptions.style.display = 'block';
-                cronOptions.style.display = 'none';
-            } else {
-                intervalOptions.style.display = 'none';
-                cronOptions.style.display = 'block';
-            }
-        }
-
-        triggerTypeSelect.addEventListener('change', toggleOptions);
-        toggleOptions(); // Initial call
-    });
+    document.addEventListener('DOMContentLoaded', () => SchedulerSchedule.init());
 
     // Bootstrap validation (опционально, для форм)
     (function() {

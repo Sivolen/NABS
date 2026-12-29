@@ -48,7 +48,7 @@ def send_backup_report_email(
 
     msg = MIMEMultipart()
     msg["From"] = smtp_from
-    msg["Subject"] = f"🔧 NABS: Backup Configuration Report"
+    msg["Subject"] = "🔧 NABS: Backup Configuration Report"
     msg["To"] = recipients[0]
     if len(recipients) > 1:
         msg["Cc"] = ", ".join(recipients[1:])

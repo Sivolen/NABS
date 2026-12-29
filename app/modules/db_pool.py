@@ -1,34 +1,9 @@
-"""
-Database connection settings and the connection budget of NABS.
-
-No imports from the application: this module is used by app/configuration.py, by
-supervisor/config_gunicorn.py and by scripts/check_db_connections.py, which load it
-before (or without) the application.
-
-THE BUDGET.  Every process has its OWN pool, and a pool may open at most
-pool_size + max_overflow connections:
-
-    web:        workers x (pool_size + max_overflow)
-    scheduler:  one Flask-SQLAlchemy pool + the APScheduler job store pool
-    admin:      flask db ..., scripts, psql sessions of the administrator
-
-A gunicorn "sync" worker serves ONE request at a time, so it normally needs one
-connection. A backup (the scheduler, or "Run backup now" in a web worker) runs up to
-NORNIR_WORKERS = 20 threads; each one works inside its own `with app.app_context()`.
-That used to keep a connection "idle in transaction" for the whole SSH session
-(minutes), so up to ~40 connections were held per backup and the pools had to be huge
-(pool_size=30 + max_overflow=15, times 9 workers = 405 possible connections against
-the PostgreSQL default max_connections = 100; and every worker KEPT up to 30 idle
-connections after a burst until pool_recycle).
-backuper.py now returns the connection to the pool before the SSH session, so a task
-holds a connection only for its short queries. Threads that find the pool busy simply
-wait for a free connection (pool_timeout) instead of each holding one for minutes.
-"""
+"""PostgreSQL pools for the web, scheduler and restore processes."""
 
 from typing import Mapping, Optional
 from urllib.parse import quote
 
-# ---- per-process pool of the web workers and of the scheduler's Flask-SQLAlchemy engine
+# ---- per-process Flask-SQLAlchemy pool
 DEFAULT_POOL_SIZE = 2
 DEFAULT_MAX_OVERFLOW = 4
 DEFAULT_POOL_TIMEOUT = 60  # seconds to wait for a free connection before an error
@@ -37,9 +12,6 @@ DEFAULT_POOL_RECYCLE = 3600  # seconds; a connection older than this is replaced
 # ---- the APScheduler job store has a pool of its own (separate engine)
 JOBSTORE_POOL_SIZE = 1
 JOBSTORE_MAX_OVERFLOW = 2
-
-# ---- gunicorn
-DEFAULT_MAX_WORKERS = 9  # CPUs*2+1 on 4 CPUs; more only if you set GUNICORN_WORKERS
 
 # ---- PostgreSQL
 DEFAULT_MAX_CONNECTIONS = 100
@@ -106,22 +78,6 @@ def jobstore_engine_options() -> dict:
     }
 
 
-def worker_count(cpu_count: int, override=None, cap: int = DEFAULT_MAX_WORKERS) -> int:
-    """
-    gunicorn workers: GUNICORN_WORKERS of config.py when it is a sensible integer,
-    otherwise CPUs*2+1 limited to `cap` (a 32 CPU host must not start 65 processes,
-    each with a pool).
-    """
-    if (
-        not isinstance(override, bool)
-        and isinstance(override, int)
-        and 1 <= override <= 64
-    ):
-        return override
-    cpus = cpu_count if isinstance(cpu_count, int) and cpu_count > 0 else 1
-    return max(1, min(cpus * 2 + 1, cap))
-
-
 def peak_per_process(options: Mapping) -> int:
     """The most connections one process can hold open."""
     return int(options["pool_size"]) + int(options["max_overflow"])
@@ -140,11 +96,13 @@ def estimate_connections(
     scheduler = scheduler_processes * (
         peak_per_process(options) + peak_per_process(jobstore)
     )
+    restore = peak_per_process(options)
     return {
+        "restore": restore,
         "web": web,
         "scheduler": scheduler,
         "admin": admin_reserve,
-        "total": web + scheduler + admin_reserve,
+        "total": web + scheduler + restore + admin_reserve,
         "per_process": peak_per_process(options),
         "workers": workers,
     }

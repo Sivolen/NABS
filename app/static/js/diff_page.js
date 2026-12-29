@@ -246,9 +246,14 @@
             previousConfig: document.getElementById("previousConfig"),
             lastConfig: document.getElementById("lastConfig"),
             search: document.getElementById("search-table"),
+            searchCount: document.getElementById("diff-search-count"),
+            searchPrev: document.getElementById("diff-search-prev"),
+            searchNext: document.getElementById("diff-search-next"),
+            searchClear: document.getElementById("diff-search-clear"),
             changeCount: document.getElementById("diff-change-count"),
             prevChange: document.getElementById("diff-prev-change"),
             nextChange: document.getElementById("diff-next-change"),
+            minimap: document.getElementById("diff-minimap"),
             contextBtn: document.getElementById("showContextBtn"),
             viewTypes: document.querySelectorAll('input[name="viewtype"]'),
             track: document.getElementById("timeline-track"),
@@ -278,18 +283,24 @@
         const initialBaseline = versions.find(v => String(v.id) === requestedBaseline) || versions.find(v => String(v.id) === String(pageData.last_config_id));
         const state = {
             baseline: initialBaseline,
-            groups: groupByDay(pageData.versions ? versions.filter(v => v !== initialBaseline) : pageData.timestamps || []),
+            groups: groupByDay(pageData.versions ? versions : pageData.timestamps || []),
             dots: [], // dot buttons, newest first
             selected: null, // selected version key
             opcodes: null, // line-level opcodes for the selected version
+            changeSummary: null,
             blockContext: null, // block ranges/masks of the selected version, or null (N rows mode)
             contextOnly: false,
             revealed: new Set(), // rows opened by the user in the "hidden lines" rows (rowKey)
             requestSeq: 0,
             abort: null,
             changeGroups: [],
+            minimapRanges: [],
+            minimapTypes: [],
+            minimapRowCount: 0,
             activeChange: -1,
             searchTimer: null,
+            searchRows: [],
+            searchIndex: -1,
         };
 
         // ---------------- helpers ----------------
@@ -346,13 +357,13 @@
             const total = state.groups.reduce(function (sum, g) {
                 return sum + g.items.length;
             }, 0);
-            if (root.bootstrap) state.dots.forEach(function (dot) {
+            if (root.bootstrap) el.track.querySelectorAll(".cfg-dot").forEach(function (dot) {
                 const tooltip = root.bootstrap.Tooltip.getInstance(dot);
                 if (tooltip) tooltip.dispose();
             });
             el.track.textContent = "";
             state.dots = [];
-            if (el.count) el.count.textContent = total ? "(" + (total + 1) + " versions)" : "";
+            if (el.count) el.count.textContent = total ? "(" + (pageData.versions ? total : total + 1) + " versions)" : "";
 
             if (!total) {
                 const empty = document.createElement("span");
@@ -391,7 +402,13 @@
                     dot.tabIndex = -1;
                     dot.dataset.ts = item.key;
                     dot.dataset.timestamp = item.ts;
-                    dot.dataset.tooltip = tooltipHtml(item, total + 1);
+                    const baseline = state.baseline && String(state.baseline.id) === item.key;
+                    dot.dataset.tooltip = tooltipHtml(item, pageData.versions ? total : total + 1) + (baseline ? "<br>Comparison baseline" : "");
+                    if (baseline) {
+                        dot.classList.add("is-baseline");
+                        dot.setAttribute("aria-disabled", "true");
+                        dot.setAttribute("aria-label", dot.getAttribute("aria-label") + " — comparison baseline");
+                    }
 
                     const mark = document.createElement("span");
                     mark.className = "cfg-dot__mark";
@@ -403,7 +420,7 @@
                         dot.appendChild(time);
                     }
                     points.appendChild(dot);
-                    state.dots.push(dot);
+                    if (!baseline) state.dots.push(dot);
                 });
                 dayNode.appendChild(points);
                 fragment.appendChild(dayNode);
@@ -464,7 +481,7 @@
             // Arrow keys / Home / End select a version and move focus.
             el.track.addEventListener("keydown", function (event) {
                 const current = event.target.closest(".cfg-dot");
-                if (!current) return;
+                if (!current || !state.dots.includes(current)) return;
                 const index = state.dots.indexOf(current);
                 let target = null;
                 if (event.key === "ArrowRight") target = state.dots[index + 1];
@@ -572,7 +589,7 @@
 
         // ---------------- loading & rendering ----------------
         function selectVersion(ts) {
-            if (!ts || (ts === state.selected && (state.opcodes !== null || el.timeline.hasAttribute("aria-busy")))) return;
+            if (!ts || dotIndex(ts) < 0 || (ts === state.selected && (state.opcodes !== null || el.timeline.hasAttribute("aria-busy")))) return;
             state.selected = ts;
             markActiveDot(ts);
             const dot = state.dots[dotIndex(ts)];
@@ -594,6 +611,8 @@
                 history.replaceState(null, "", url);
             }
             el.search.value = "";
+            clearTimeout(state.searchTimer);
+            updateSearchResults([]);
             loadVersion(ts);
         }
 
@@ -608,9 +627,13 @@
                 : { device_id: pageData.device_id, date: ts };
 
             state.opcodes = null;
+            state.changeSummary = null;
             state.blockContext = null;
             state.revealed.clear();
             state.changeGroups = [];
+            state.minimapRanges = [];
+            state.minimapTypes = [];
+            state.minimapRowCount = 0;
             state.activeChange = -1;
             updateChangeNav();
             el.previousConfig.value = "";
@@ -626,7 +649,7 @@
                 .then(function (diff) {
                     if (seq !== state.requestSeq) return;
                     if (diff.status !== "ok") {
-                        el.output.textContent = "";
+                        el.output.textContent = "This version is no longer available";
                         if (el.status) {
                             el.status.textContent = "This version is no longer available";
                             el.status.dataset.state = "error";
@@ -635,11 +658,12 @@
                     }
                     el.previousConfig.value = diff.previous_config_file;
                     el.lastConfig.value = diff.last_config_file;
+                    state.changeSummary = changeCounts(diff.opcodes);
                     if (el.status) {
-                        const changes = changeCounts(diff.opcodes);
+                        const changes = state.changeSummary;
                         el.status.dataset.state = "ready";
                         el.status.textContent = changes.added || changes.removed
-                            ? "+" + changes.added + " added · −" + changes.removed + " removed"
+                            ? `${changes.added} lines added, ${changes.removed} lines removed`
                             : "No changes";
                     }
                     state.opcodes = refineOpcodes(diff.opcodes);
@@ -711,6 +735,7 @@
                 baseTextLines: splitLines(el.previousConfig.value),
                 newTextLines: splitLines(el.lastConfig.value),
                 opcodes: state.opcodes,
+                changeSummary: state.changeSummary,
                 baseTextName: "Selected config: " + (el.label ? el.label.textContent : ""),
                 newTextName: "Compare with: " + (state.baseline ? state.baseline.timestamp + " (#" + state.baseline.id + ")" : "Latest config"),
                 viewType: currentViewType(),
@@ -719,8 +744,13 @@
             el.output.appendChild(table);
             applyRowVisibility();
             const rows = Array.from(table.tBodies[0].rows).filter(row => !row.classList.contains("ctx-sep"));
-            state.changeGroups = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")))
-                .map(([first, last]) => rows.slice(first, last + 1));
+            state.minimapRanges = changeRanges(rows.map(row => !!row.querySelector("td.replace, td.insert, td.delete")));
+            state.minimapRowCount = rows.length;
+            state.changeGroups = state.minimapRanges.map(([first, last]) => rows.slice(first, last + 1));
+            state.minimapTypes = state.changeGroups.map(group => ({
+                added: group.some(row => row.querySelector("td.insert, td.replace")),
+                removed: group.some(row => row.querySelector("td.delete, td.replace")),
+            }));
             if (state.activeChange >= state.changeGroups.length) state.activeChange = -1;
             highlightChange(state.activeChange, true);
             updateChangeNav();
@@ -736,6 +766,35 @@
             }
             if (el.prevChange) el.prevChange.disabled = !total || state.activeChange <= 0;
             if (el.nextChange) el.nextChange.disabled = !total || state.activeChange === total - 1;
+            drawMinimap();
+        }
+
+        function drawMinimap() {
+            if (!el.minimap) return;
+            el.minimap.hidden = !state.minimapRanges.length;
+            const ctx = el.minimap.getContext("2d");
+            if (!ctx) return;
+            const {width, height} = el.minimap;
+            ctx.clearRect(0, 0, width, height);
+            const scale = height / Math.max(1, state.minimapRowCount);
+            state.minimapRanges.forEach(([first, last], index) => {
+                const active = index === state.activeChange;
+                const {added, removed} = state.minimapTypes[index];
+                const top = first * scale;
+                const size = Math.max(3, (last - first + 1) * scale);
+                if (added) {
+                    ctx.fillStyle = "#26854a";
+                    ctx.fillRect(2, top, 10, size);
+                }
+                if (removed) {
+                    ctx.fillStyle = "#d05261";
+                    ctx.fillRect(16, top, 10, size);
+                }
+                if (active) {
+                    ctx.strokeStyle = "#fa603e";
+                    ctx.strokeRect(0.5, Math.min(top, height - 4) + 0.5, width - 1, Math.min(size + 2, height - top));
+                }
+            });
         }
 
         function highlightChange(index, selected) {
@@ -759,6 +818,37 @@
         }
 
         // ---------------- search & changed context ----------------
+        function updateSearchResults(rows) {
+            state.searchRows.forEach(row => row.classList.remove("is-search-match", "is-current-match"));
+            state.searchRows = rows;
+            state.searchIndex = -1;
+            rows.forEach(row => row.classList.add("is-search-match"));
+            updateSearchControls();
+        }
+
+        function updateSearchControls() {
+            const total = state.searchRows.length;
+            if (el.searchCount) el.searchCount.textContent = state.searchIndex < 0
+                ? total + (total === 1 ? " match" : " matches")
+                : (state.searchIndex + 1) + "/" + total;
+            if (el.searchPrev) el.searchPrev.disabled = !total;
+            if (el.searchNext) el.searchNext.disabled = !total;
+        }
+
+        function goToMatch(delta) {
+            clearTimeout(state.searchTimer);
+            if (state.searchTimer !== null) applyRowVisibility();
+            const total = state.searchRows.length;
+            if (!total) return;
+            const current = state.searchRows[state.searchIndex];
+            if (current) current.classList.remove("is-current-match");
+            state.searchIndex = state.searchIndex < 0 && delta < 0 ? total - 1 : (state.searchIndex + delta + total) % total;
+            const row = state.searchRows[state.searchIndex];
+            row.classList.add("is-current-match");
+            updateSearchControls();
+            row.scrollIntoView({behavior: "smooth", block: "center"});
+        }
+
         function rowText(row) {
             // textContent of the text cells only (not the line numbers): it also
             // finds text that is split between <ins>/<del>/<span> nodes
@@ -815,8 +905,12 @@
         }
 
         function applyRowVisibility() {
+            state.searchTimer = null;
             const table = document.getElementById("diff_table");
-            if (!table || !table.tBodies.length) return;
+            if (!table || !table.tBodies.length) {
+                updateSearchResults([]);
+                return;
+            }
             const body = table.tBodies[0];
             // remove the separators of the previous pass first
             Array.from(body.querySelectorAll("tr.ctx-sep")).forEach(function (row) {
@@ -825,6 +919,7 @@
             const rows = Array.from(body.rows);
             const query = el.search.value;
             let visible = null; // null = show everything
+            let matches = [];
 
             if (query) {
                 const regexp = buildSearchRegex(query);
@@ -833,6 +928,7 @@
                     if (regexp.test(rowText(row))) found.push(i);
                 });
                 visible = expandWithContext(found, rows.length, SEARCH_CONTEXT_ROWS, SEARCH_CONTEXT_ROWS);
+                matches = found.map(index => rows[index]);
             } else if (state.contextOnly) {
                 const changed = [];
                 rows.forEach(function (row, i) {
@@ -878,6 +974,7 @@
             if (showGaps && lastShown !== -1 && lastShown < rows.length - 1) {
                 body.appendChild(createGapRow(columns, rows, lastShown + 1, rows.length - 1, "tail"));
             }
+            updateSearchResults(matches);
         }
 
         function initControls() {
@@ -887,11 +984,38 @@
             });
             if (el.prevChange) el.prevChange.addEventListener("click", () => goToChange(state.activeChange - 1));
             if (el.nextChange) el.nextChange.addEventListener("click", () => goToChange(state.activeChange + 1));
+            if (el.minimap) el.minimap.addEventListener("click", function (event) {
+                const rect = el.minimap.getBoundingClientRect();
+                const row = (event.clientY - rect.top) / rect.height * state.minimapRowCount;
+                let nearest = -1;
+                let distance = Infinity;
+                state.minimapRanges.forEach(([first, last], index) => {
+                    const current = Math.max(first - row, row - last, 0);
+                    if (current < distance) {
+                        nearest = index;
+                        distance = current;
+                    }
+                });
+                goToChange(nearest);
+            });
 
             // search (debounced: big configs have thousands of rows)
             el.search.addEventListener("input", function () {
                 clearTimeout(state.searchTimer);
                 state.searchTimer = setTimeout(applyRowVisibility, SEARCH_DEBOUNCE_MS);
+            });
+            if (el.searchPrev) el.searchPrev.addEventListener("click", () => goToMatch(-1));
+            if (el.searchNext) el.searchNext.addEventListener("click", () => goToMatch(1));
+            if (el.searchClear) el.searchClear.addEventListener("click", function () {
+                clearTimeout(state.searchTimer);
+                el.search.value = "";
+                applyRowVisibility();
+                el.search.focus();
+            });
+            el.search.addEventListener("keydown", function (event) {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                goToMatch(event.shiftKey ? -1 : 1);
             });
 
             // Show changed context (toggle)
@@ -929,7 +1053,6 @@
             el.compareWith.value = state.baseline.id;
             el.compareWith.addEventListener("change", function () {
                 state.baseline = versions.find(v => String(v.id) === el.compareWith.value);
-                state.groups = groupByDay(versions.filter(v => v !== state.baseline));
                 const selected = state.selected;
                 state.selected = null;
                 renderTimeline();

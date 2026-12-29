@@ -278,11 +278,21 @@ class SchedulerHeartbeat(db.Model):
     next_run_time = db.Column(db.DateTime, nullable=True)
 
 
+class BackupRun(db.Model):
+    """Result of a bulk backup invocation, shared by the scheduler and web UI."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    started_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    finished_at = db.Column(db.DateTime, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default="running")
+    total = db.Column(db.Integer, nullable=True)
+    failed = db.Column(db.Integer, nullable=True)
+
+
 class LoginAttempt(db.Model):
     """
     Tracks failed login attempts per email, to throttle brute-force attempts
-    on /login. Stored in the DB (rather than in-process memory) so the limit
-    is shared correctly across all gunicorn worker processes.
+    on /login. The database shares the limit across requests and restarts.
     """
 
     id = db.Column(db.Integer, primary_key=True)

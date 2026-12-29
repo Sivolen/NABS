@@ -26,7 +26,7 @@ def users_groups():
     )
     #
     if request.method == "POST" and request.form.get("add_user_group_btn"):
-        user_group_name = request.form.get(f"user_group")
+        user_group_name = request.form.get("user_group")
         result: bool = add_user_group(
             user_group_name=user_group_name,
         )
@@ -34,11 +34,11 @@ def users_groups():
             flash("Added group Error", "warning")
             return redirect(url_for("users_groups"))
 
-        flash(f"Group has been added", "success")
+        flash("Group has been added", "success")
         return redirect(url_for("users_groups"))
     #
     if request.method == "POST" and request.form.get("del_user_group_btn"):
-        user_group_id = int(request.form.get(f"del_user_group_btn"))
+        user_group_id = int(request.form.get("del_user_group_btn"))
         result: bool = delete_user_group(
             user_group_id=user_group_id,
         )
@@ -46,7 +46,7 @@ def users_groups():
             flash("Deleting group Error", "warning")
             return redirect(url_for("users_groups"))
 
-        flash(f"Group has been deleted", "success")
+        flash("Group has been deleted", "success")
         return redirect(url_for("users_groups"))
     return render_template(
         "users_groups.html",

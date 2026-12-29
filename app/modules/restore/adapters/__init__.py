@@ -10,6 +10,10 @@ makes a platform supported.
 from typing import Dict, FrozenSet, Iterable, Optional, Set, Type
 
 from app.modules.restore.adapters.base import RestoreAdapter
+from app.modules.restore.adapters.cisco_ios import CiscoIosAdapter
+from app.modules.restore.adapters.huawei_ce import HuaweiCeAdapter
+from app.modules.restore.adapters.huawei_s import HuaweiSAdapter
+from app.modules.restore.adapters.mock import MockAdapter
 
 
 def adapter_classes(
@@ -17,13 +21,7 @@ def adapter_classes(
 ) -> Dict[str, Type[RestoreAdapter]]:
     classes: Dict[str, Type[RestoreAdapter]] = {}
     if include_mock:  # tests only
-        from app.modules.restore.adapters.mock import MockAdapter
-
         classes[MockAdapter.type] = MockAdapter
-    from app.modules.restore.adapters.cisco_ios import CiscoIosAdapter
-    from app.modules.restore.adapters.huawei_ce import HuaweiCeAdapter
-    from app.modules.restore.adapters.huawei_s import HuaweiSAdapter
-
     for cls in (CiscoIosAdapter, HuaweiCeAdapter, HuaweiSAdapter):
         if cls.verified or include_unverified:
             classes[cls.type] = cls

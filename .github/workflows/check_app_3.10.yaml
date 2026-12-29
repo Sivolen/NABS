@@ -30,7 +30,7 @@ jobs:
           cd "$WORKDIR"
 
           # Копируем основные файлы
-          cp ../run.py ./
+          cp ../run.py ../nabs.py ../web_server.py ../scheduler_runner.py ../restore_worker.py ./
           cp ../create_user.py ./
           cp ../backuper.py ./
           cp ../requirements.txt ./

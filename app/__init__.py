@@ -10,15 +10,15 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import config as _config
 from config import release_options, BEHIND_PROXY
+from app.modules.logger import setup_logging
 
 # getattr: an old config.py without the option gets the clear message below
 # instead of an ImportError
 CREDENTIALS_ENCRYPTION_KEY = getattr(_config, "CREDENTIALS_ENCRYPTION_KEY", "")
-from app.modules.logger import setup_logging
 
-__version__ = "2.10.0"
-__ui__ = "2.10.0"
-__version_date__ = "2026-12-03"
+__version__ = "2.12.0"
+__ui__ = "2.12.0"
+__version_date__ = "2026-12-28"
 __author__ = "Gridnev Anton"
 __description__ = "NABS"
 __license__ = "MIT"
@@ -69,15 +69,15 @@ csrf = CSRFProtect(app)
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
 
-from app import routes, models
+from app import models, routes
+from app.modules.setup import ensure_default_admin
 
-# Run scheduler
-import scheduler
-
-scheduler.init_scheduler(app)
+# Explicit exports: models and routes register database mappings and Flask endpoints.
+__all__ = ["app", "db", "logger", "csrf", "migrate", "models", "routes"]
 
 # Create default admin
-if not os.environ.get("FLASK_ENV") == "testing":
-    from app.modules.setup import ensure_default_admin
-
+if (
+    os.environ.get("FLASK_ENV") != "testing"
+    and os.getenv("NABS_COMPONENT", "web") == "web"
+):
     ensure_default_admin()

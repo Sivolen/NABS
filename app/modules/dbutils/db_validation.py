@@ -5,11 +5,11 @@ from app.models import (
     DeviceValidation,
     ValidationResult,
     Devices,
-    CustomDrivers,
 )
 from typing import List, Optional
 from datetime import datetime, timezone
 from sqlalchemy import func
+from app.modules.validators import validate_pattern_format
 
 
 def get_validation_profiles() -> List[ValidationProfile]:
@@ -117,8 +117,6 @@ def add_rule(
     order: int,
 ) -> ValidationRule:
     """Add a new rule to a profile with validation."""
-    from app.modules.validation.engine import validate_pattern_format
-
     # Валидация формата паттерна
     error = validate_pattern_format(rule_type, pattern)
     if error:
@@ -146,8 +144,6 @@ def update_rule(
     order: int,
 ) -> Optional[ValidationRule]:
     """Update an existing rule with validation."""
-    from app.modules.validation.engine import validate_pattern_format
-
     rule = ValidationRule.query.filter_by(id=rule_id).first()
     if not rule:
         return None
@@ -228,11 +224,62 @@ def move_rule(rule_id: int, direction: str) -> bool:
         return False
 
 
+def enrich_device_validation(devices):
+    """Fetch validation details for the visible inventory in at most two queries."""
+    ids = [device["device_id"] for device in devices]
+    if not ids:
+        return
+    ranked = (
+        db.session.query(
+            DeviceValidation.device_id,
+            DeviceValidation.id,
+            DeviceValidation.status,
+            func.row_number()
+            .over(
+                partition_by=DeviceValidation.device_id,
+                order_by=(
+                    DeviceValidation.started_at.desc(),
+                    DeviceValidation.id.desc(),
+                ),
+            )
+            .label("position"),
+        )
+        .filter(DeviceValidation.device_id.in_(ids))
+        .subquery()
+    )
+    latest = {
+        row.device_id: row
+        for row in db.session.query(ranked).filter(ranked.c.position == 1)
+    }
+    failures = {row.id: [] for row in latest.values() if row.status == "failed"}
+    if failures:
+        for validation_id, name in (
+            db.session.query(
+                ValidationResult.device_validation_id, ValidationResult.rule_name
+            )
+            .filter(
+                ValidationResult.device_validation_id.in_(list(failures)),
+                ValidationResult.passed.is_(False),
+            )
+            .order_by(ValidationResult.id)
+        ):
+            if name:
+                failures[validation_id].append(name)
+    for device in devices:
+        row = latest.get(device["device_id"])
+        device["validation_id"] = row.id if row else None
+        device["validation_status"] = row.status if row else "none"
+        device.setdefault("validation_enabled", True)
+        device["validation_failed_rules"] = (
+            ", ".join(failures[row.id]) if row and row.id in failures else None
+        )
+
+
 def get_device_validation_status(device_id: int) -> Optional[DeviceValidation]:
     """Get the latest validation status for a device."""
     return (
         DeviceValidation.query.filter_by(device_id=device_id)
-        .order_by(DeviceValidation.started_at.desc())
+        .order_by(DeviceValidation.started_at.desc(), DeviceValidation.id.desc())
         .first()
     )
 

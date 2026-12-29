@@ -1,6 +1,5 @@
 import logging
 import os
-import sys
 import types
 import unittest
 from datetime import datetime
@@ -165,21 +164,23 @@ class TestGetRetentionDays(unittest.TestCase):
         module = types.ModuleType("config")
         for name, value in attrs.items():
             setattr(module, name, value)
-        return {"config": module}
+        return module
 
     def test_value_from_config(self):
-        with patch.dict(sys.modules, self._config_module(CONFIG_RETENTION_DAYS=180)):
+        with patch.object(
+            db_cleanup, "config", self._config_module(CONFIG_RETENTION_DAYS=180)
+        ):
             self.assertEqual(get_retention_days(), 180)
 
     def test_missing_option_uses_default(self):
-        with patch.dict(sys.modules, self._config_module()):
+        with patch.object(db_cleanup, "config", self._config_module()):
             self.assertEqual(get_retention_days(), DEFAULT_CONFIG_RETENTION_DAYS)
 
     def test_invalid_option_uses_default(self):
         for bad_value in ("abc", None, 0, -5):
             with self.subTest(value=bad_value):
                 module = self._config_module(CONFIG_RETENTION_DAYS=bad_value)
-                with patch.dict(sys.modules, module):
+                with patch.object(db_cleanup, "config", module):
                     with self.assertLogs(db_cleanup.cleanup_logger, level="WARNING"):
                         self.assertEqual(
                             get_retention_days(), DEFAULT_CONFIG_RETENTION_DAYS

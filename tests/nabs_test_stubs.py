@@ -49,7 +49,6 @@ STUBBED_PACKAGES = (
     "cryptocode",
     "bcrypt",
     "yaml",
-    "differently",
     "paramiko",
 )
 
@@ -84,8 +83,8 @@ class _StubFinder(importlib.abc.MetaPathFinder, importlib.abc.Loader):
 
 def _real_stack_available() -> bool:
     try:
-        import flask_sqlalchemy  # noqa: F401
-        import sqlalchemy  # noqa: F401
+        importlib.import_module("flask_sqlalchemy")
+        importlib.import_module("sqlalchemy")
 
         return True
     except ImportError:
@@ -94,7 +93,7 @@ def _real_stack_available() -> bool:
 
 def _install_config():
     try:
-        import config  # noqa: F401  (a real config.py exists)
+        importlib.import_module("config")  # a real config.py exists
 
         return
     except ImportError:

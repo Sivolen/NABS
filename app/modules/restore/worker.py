@@ -1,7 +1,7 @@
 """
 Restore worker: the only place where restore jobs touch devices.
 
-One worker process (a systemd service, plus a database advisory lock) takes:
+One worker process (managed by NABS, with a database advisory lock) takes:
   * jobs with requested_action == "precheck"  -> engine.run_precheck()
   * jobs in state `queued` (confirmed)        -> engine.execute()
 one at a time, so at most one restore runs on the system. At start it calls
@@ -17,6 +17,7 @@ from app.modules.backup_lock import device_backup_lock
 from app.modules.restore import states as st
 from app.modules.restore.engine import RestoreEngine
 from app.modules.restore.storage import JobStore
+from nabs import child_ready
 
 log = logging.getLogger("nabs.restore.worker")
 
@@ -49,13 +50,15 @@ class RestoreWorker:
             log.warning("jobs marked unknown after a restart: %s", marked)
         return marked
 
-    def run_once(self) -> int:
+    def run_once(self, should_stop=None) -> int:
         """Process everything that is pending now; returns the number of jobs handled."""
         handled = 0
         # confirmed jobs first: their confirmation expires
         for job in sorted(self.store.list_jobs([st.QUEUED]), key=lambda j: j.id):
             # Share the backup lock before claiming the job. A busy device stays
             # queued; the next poll retries without applying anything twice.
+            if should_stop and should_stop():
+                return handled
             with device_backup_lock(job.device_id) as acquired:
                 if acquired:
                     handled += self._safely(
@@ -64,6 +67,8 @@ class RestoreWorker:
                     if self.heartbeat is not None:
                         self.heartbeat.progress()
         for job in sorted(self.store.list_requested("precheck"), key=lambda j: j.id):
+            if should_stop and should_stop():
+                return handled
             with device_backup_lock(job.device_id) as acquired:
                 # The engine clears the request in the same update that starts the check.
                 if acquired:
@@ -72,8 +77,8 @@ class RestoreWorker:
                     )
                     if self.heartbeat is not None:
                         self.heartbeat.progress()
-        if self.inspections is not None:
-            handled += self.inspections.run_once()
+        if self.inspections is not None and not (should_stop and should_stop()):
+            handled += self.inspections.run_once(should_stop)
         return handled
 
     @staticmethod
@@ -89,8 +94,9 @@ class RestoreWorker:
         self.start()
         if self.heartbeat is not None:
             self.heartbeat.progress(force=True)
+        child_ready()
         while not (should_stop and should_stop()):
-            handled = self.run_once()
+            handled = self.run_once(should_stop)
             if self.heartbeat is not None:
                 self.heartbeat.progress()
             if handled == 0:

@@ -15,6 +15,8 @@ keeps working with the defaults below):
 
 import re
 
+import config
+
 DEFAULT_USE_BLOCK_CONTEXT = True
 DEFAULT_CONTEXT_LINES = 3
 DEFAULT_MAX_BLOCK_LINES = 30  # 0 = never cut a block
@@ -28,10 +30,6 @@ DEFAULT_BLOCK_DELIMITERS = {
 
 def _read_config(name: str, default):
     """Returns config.<name> or `default` if config.py has no such option."""
-    try:
-        import config
-    except ImportError:
-        return default
     return getattr(config, name, default)
 
 

@@ -31,7 +31,7 @@ def users():
     users_active: bool = True
     auth_users = AuthUsers
     if request.method == "POST" and request.form.get("edit_user_btn"):
-        user_id = request.form.get(f"edit_user_btn")
+        user_id = request.form.get("edit_user_btn")
         page_data = {
             "user_id": user_id,
             "username": request.form.get(f"username_{user_id}"),
@@ -53,22 +53,22 @@ def users():
         return redirect(url_for("users"))
     #
     if request.method == "POST" and request.form.get("del_user_btn"):
-        user_id = request.form.get(f"del_user_btn")
+        user_id = request.form.get("del_user_btn")
         result: bool = auth_users(user_id=user_id).del_user()
         if not result:
             flash("delete Error", "warning")
             return redirect(url_for("users"))
 
-        flash(f"User has been deleted", "success")
+        flash("User has been deleted", "success")
         return redirect(url_for("users"))
     #
     if request.method == "POST" and request.form.get("add_user_btn"):
         page_data = {
-            "username": request.form.get(f"username"),
-            "email": request.form.get(f"email"),
-            "role": request.form.get(f"role"),
-            "password": request.form.get(f"password"),
-            "auth_method": request.form.get(f"auth_method"),
+            "username": request.form.get("username"),
+            "email": request.form.get("email"),
+            "role": request.form.get("role"),
+            "password": request.form.get("password"),
+            "auth_method": request.form.get("auth_method"),
             "send_notifications": True
             if request.form.get("send_notifications")
             else False,
@@ -78,22 +78,22 @@ def users():
             flash("Added Error", "warning")
             return redirect(url_for("users"))
 
-        flash(f"User has been added", "success")
+        flash("User has been added", "success")
         return redirect(url_for("users"))
     #
     if request.method == "POST" and request.form.get("add_role_btn"):
-        role_name = request.form.get(f"role")
+        role_name = request.form.get("role")
         result: bool = create_user_role(
             role_name=role_name,
         )
         if not result:
             flash("Added role Error", "warning")
             return redirect(url_for("users"))
-        flash(f"Role has been added", "success")
+        flash("Role has been added", "success")
         return redirect(url_for("users"))
     #
     if request.method == "POST" and request.form.get("del_role_btn"):
-        role_id = int(request.form.get(f"del_role_btn"))
+        role_id = int(request.form.get("del_role_btn"))
         result: bool = delete_user_role(
             role_id=role_id,
         )
@@ -101,7 +101,7 @@ def users():
             flash("Deleting role Error", "warning")
             return redirect(url_for("users"))
 
-        flash(f"Role has been deleted", "success")
+        flash("Role has been deleted", "success")
         return redirect(url_for("users"))
     #
     return render_template(

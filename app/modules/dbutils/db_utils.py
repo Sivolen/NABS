@@ -1,8 +1,8 @@
 from sqlalchemy import text
+from app.modules.dbutils.db_users_permission import set_device_groups
 
 from app.models import Configs, Devices, AssociatingDevice, DeviceBackupJob
 from app import db, logger
-from app.modules.dbutils.db_devices import get_device_id
 from app.modules.dbutils.db_restore_guard import get_restore_protected_config_ids
 from app.modules.dbutils.db_drivers import lock_custom_driver
 
@@ -181,39 +181,6 @@ def get_last_config_for_device(device_id: int) -> dict:
         }
 
 
-# This function gets all timestamps for which there is a configuration for this device
-def get_all_cfg_timestamp_for_device(device_id: int) -> list:
-    """
-    Need to parm:
-        device_id: int
-    return
-        List or None
-    """
-    # Gets all timestamp from DB
-    data = Configs.query.order_by(
-        Configs.timestamp.desc(), Configs.id.desc()
-    ).filter_by(device_id=int(device_id))
-    # Return list minus last config timestamp
-    return [db_timestamp.timestamp for db_timestamp in data[1:]]
-
-
-# This function gets all timestamps for which there is a configuration for this device
-def get_all_cfg_timestamp_for_config_page(device_id: int) -> list:
-    """
-    Need to parm:
-        device_id: str
-    return
-        List or None
-    """
-    # Gets all timestamp from DB
-    data = Configs.query.order_by(
-        Configs.timestamp.desc(), Configs.id.desc()
-    ).filter_by(device_id=int(device_id))
-    # Return list minus last config timestamp
-    return [db_timestamp.timestamp for db_timestamp in data]
-
-
-# This function gets the previous config for this device from the DB
 def get_config_versions(device_id: int, limit=None) -> list:
     query = (
         Configs.query.with_entities(Configs.id, Configs.timestamp)
@@ -269,56 +236,29 @@ def get_previous_config(
     }
 
 
-# This function is needed to check if there are previous configuration versions
-# for the device in the database check
-def check_if_previous_configuration_exists(device_id: int) -> bool:
-    """
-    # This function is needed to check
-    if there are previous configuration versions
-    for the device in the database check
-    Parm:
-        device_id: str
-    return:
-        bool
-    """
-    # Get configurations from DB
-    data = Configs.query.with_entities(Configs.timestamp, Configs.device_ip).filter_by(
-        device_id=int(device_id)
-    )
-    # Len configs
-    configs_list = [ip.device_ip for ip in data]
-    return True if len(configs_list) > 1 else False
-
-
-# This function writes a new configuration file to the DB
-def write_config(ipaddress: str, config: str, timestamp: str) -> bool:
-    """
-    Need to parm:
-        Ipaddress and config, timestamp generated automatically
-    return
-        None
-    """
-    # We form a request to the database and pass the IP address and device configuration
-    device_id = get_device_id(ipaddress=ipaddress)
-    if device_id is None:
-        logger.error(f"Device not found in DB for IP: {ipaddress}")
-        return False
-
+def write_config(device_id: int, ipaddress: str, config: str, timestamp: str) -> bool:
+    """Save only if the inventory still matches the device we polled."""
     try:
-        device_id_value = device_id[0]
-    except (IndexError, TypeError, KeyError):
-        logger.error(f"Invalid device_id for IP: {ipaddress}")
-        return False
-
-    config_entry = Configs(
-        device_ip=ipaddress,
-        device_config=config,
-        device_id=device_id_value,
-        timestamp=timestamp,
-    )
-
-    try:
-        db.session.add(config_entry)
+        device = (
+            db.session.query(Devices.id)
+            .filter_by(id=device_id, device_ip=ipaddress)
+            .with_for_update()
+            .first()
+        )
+        if device is None:
+            db.session.rollback()
+            logger.warning(
+                "Device %s removed or address changed during backup", device_id
+            )
+            return False
+        db.session.add(
+            Configs(
+                device_ip=ipaddress,
+                device_config=config,
+                device_id=device_id,
+                timestamp=timestamp,
+            )
+        )
         db.session.commit()
         db.session.close()
         logger.info(f"Config for {ipaddress} successfully saved to DB")
@@ -338,6 +278,8 @@ def update_device(
     ssh_port: int,
     credentials_id: int,
     is_enabled: bool,
+    user_groups: set[int],
+    group_editor_id: int | None,
     validation_profile_id: int = 0,
     custom_drivers_switch: bool = False,
 ) -> bool:
@@ -358,34 +300,23 @@ def update_device(
         if custom_drivers_switch and lock_custom_driver(int(connection_driver)) is None:
             db.session.rollback()
             return False
-        device_data = db.session.query(Devices).filter_by(id=int(device_id)).first()
+        device_data = (
+            db.session.query(Devices).filter_by(id=device_id).with_for_update().one()
+        )
         device_data.custom_drivers_switch = custom_drivers_switch
-        if device_data.device_hostname != hostname:
-            device_data.device_hostname = hostname
+        device_data.device_hostname = hostname
         if device_data.device_ip != new_ipaddress:
             device_data.device_ip = new_ipaddress
-            configs_data = db.session.query(Configs).filter_by(device_id=int(device_id))
-            for config_data in configs_data:
-                config_data.device_ip = new_ipaddress
-        if device_data.connection_driver != connection_driver:
-            device_data.connection_driver = connection_driver
-
-        if device_data.group_id != group_id:
-            device_data.group_id = group_id
-
-        if device_data.ssh_port != ssh_port:
-            device_data.ssh_port = ssh_port
-
-        if device_data.credentials_id != credentials_id:
-            device_data.credentials_id = credentials_id
-        #
+            db.session.query(Configs).filter_by(device_id=device_id).update(
+                {Configs.device_ip: new_ipaddress}, synchronize_session=False
+            )
+        device_data.connection_driver = connection_driver
+        device_data.group_id = group_id
+        device_data.ssh_port = ssh_port
+        device_data.credentials_id = credentials_id
         device_data.is_enabled = is_enabled
-        if validation_profile_id and validation_profile_id > 0:
-            device_data.validation_profile_id = validation_profile_id
-        else:
-            device_data.validation_profile_id = None
-
-        # Apply changing
+        device_data.validation_profile_id = validation_profile_id or None
+        set_device_groups(device_id, user_groups, group_editor_id)
         db.session.commit()
         return True
     except Exception as update_db_error:

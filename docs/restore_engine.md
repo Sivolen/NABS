@@ -193,22 +193,13 @@ implement; `supported_actions()` is derived from what you override. Rules:
 ## Installation
 
 1. Back up the database and run `sudo ./Install_v2.sh --skip-nginx` from `/opt/NABS`. The installer applies existing Alembic revisions, creates missing application tables, and checks column names before starting services. For restore tables only, run `sudo -u nabs ./venv/bin/python scripts/prepare_restore_schema.py`. If the schema check reports missing columns, apply a reviewed migration and rerun the installer.
-2. `Install_v2.sh` installs, enables and starts `nabs-restore-worker`. If only the
-   code was updated with `git pull` and the installer cannot be run yet, install it manually:
-   ```bash
-   sudo ln -s /opt/NABS/supervisor/nabs-restore-worker.service /etc/systemd/system/nabs-restore-worker.service
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now nabs-restore-worker
-   journalctl -u nabs-restore-worker -f
-   ```
-   Exactly one worker runs (PostgreSQL advisory lock). The installer does not restart an
-   already-running worker because it might be changing a device. Stop it gracefully before
-   a planned manual restart; a restart marks jobs it had claimed as `unknown`.
-   The job page reads a heartbeat from `logs/restore-worker-health.json` and shows
-   **running**, **inspection only**, or **no recent signal**. An already-running worker
-   from an older release will show no signal until it is safely restarted with the new
-   code (`sudo systemctl restart nabs-restore-worker` after its active jobs finish).
-   The heartbeat reports process liveness, not connectivity to a device.
+2. The worker starts automatically under `nabs.service`. Follow the
+   [upgrade guide](DEPLOYMENT.md) on existing servers. Check
+   `journalctl -u nabs.service -f` and the worker heartbeat in the job page.
+   Stop any standalone inspection worker before startup. One PostgreSQL advisory
+   lock protects the restore queue. When stopping, the worker finishes the current
+   operation before exiting. A forced interruption can leave an unknown device
+   state. Verify it manually before confirming another restore.
 3. Menu: **Settings → Restore Profiles** (roles `admin`, `sadmin`).
 
 ## Cisco IOS / IOS XE adapter

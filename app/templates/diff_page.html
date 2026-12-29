@@ -1,6 +1,6 @@
 {% extends 'base.html' %} {% block title %}Config compare {{ ipaddress }}{% endblock %} {% block body %}
 <link rel="stylesheet" href="{{url_for('static', filename='css/table.css')}}" />
-<link rel="stylesheet" href="{{url_for('static', filename='css/diff_page.css')}}" />
+<link rel="stylesheet" href="{{url_for('static', filename='css/diff_page.css', v=ui)}}" />
 
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb">
@@ -22,9 +22,12 @@
             <button class="btn btn-outline-secondary btn-sm js--show-replace" id="showContextBtn" type="button" aria-pressed="false">
                 <i class="bi bi-eye"></i> <span class="js--context-text">Show changed context</span>
             </button>
-            <button class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#ConfirmModal" title="Delete last config">
-                <i class="bi bi-trash-fill"></i> Delete last
-            </button>
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions" title="More actions"><i class="bi bi-three-dots"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button class="dropdown-item text-danger" type="button" data-bs-toggle="modal" data-bs-target="#ConfirmModal"><i class="bi bi-trash"></i> Delete last config</button></li>
+                </ul>
+            </div>
         </div>
     </div>
     <div class="card-body">
@@ -50,7 +53,7 @@
                 <output id="timeline-range-value" for="timeline-range"></output>
             </div>
             <div class="cfg-timeline__comparison">
-                <span id="timeline-status" class="cfg-timeline__status" role="status" aria-live="polite"></span>
+                <span class="cfg-timeline__legend"><span class="cfg-legend-dot"></span> Selected <span class="cfg-legend-dot is-baseline"></span> Compare with</span>
                 <a id="timeline-view" class="cfg-timeline__open" hidden>Open selected <i class="bi bi-box-arrow-up-right"></i></a>
             </div>
         </section>
@@ -65,8 +68,13 @@
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
                 <input type="text" class="form-control" id="search-table" placeholder="Search in diff..." autocomplete="off">
+                <span class="input-group-text" id="diff-search-count" aria-live="polite">0 matches</span>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-prev" title="Previous matching row" aria-label="Previous matching row" disabled><i class="bi bi-chevron-up"></i></button>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-next" title="Next matching row" aria-label="Next matching row" disabled><i class="bi bi-chevron-down"></i></button>
+                <button type="button" class="btn btn-outline-secondary" id="diff-search-clear" title="Clear search" aria-label="Clear search"><i class="bi bi-x-lg"></i></button>
             </div>
         </div>
+        <span id="timeline-status" class="visually-hidden" role="status" aria-live="polite"></span>
 
         <!-- Diff table -->
         <div id="diffoutput"></div>
@@ -77,6 +85,7 @@
     <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-prev-change" aria-label="Previous change" title="Previous change" disabled><i class="bi bi-chevron-up"></i></button>
     <span id="diff-change-count" role="status" aria-live="polite" aria-label="No changes">0/0</span>
     <button type="button" class="btn btn-outline-secondary btn-sm" id="diff-next-change" aria-label="Next change" title="Next change" disabled><i class="bi bi-chevron-down"></i></button>
+    <canvas id="diff-minimap" width="28" height="144" title="Click to jump to the nearest change" aria-hidden="true" hidden></canvas>
 </div>
 
 <!-- Modal Delete Confirmation -->
@@ -106,8 +115,8 @@
 <!-- Data for diff_page.js -->
 <script type="application/json" id="diff-page-data">{{ {"device_id": device_environment.get("device_id"), "versions": config_versions, "last_config_id": last_config_id, "latest_timestamp": timestamp, "context": diff_context}|tojson }}</script>
 <script type="text/javascript" src="{{url_for('static', filename='js/difflib.js')}}"></script>
-<script type="text/javascript" src="{{url_for('static', filename='js/diff_table.js')}}"></script>
+<script type="text/javascript" src="{{url_for('static', filename='js/diff_table.js', v=ui)}}"></script>
 <script type="text/javascript" src="{{url_for('static', filename='js/diff_context.js')}}"></script>
 <script type="text/javascript" src="{{url_for('static', filename='js/diff_align.js')}}"></script>
-<script type="text/javascript" src="{{url_for('static', filename='js/diff_page.js')}}"></script>
+<script type="text/javascript" src="{{url_for('static', filename='js/diff_page.js', v=ui)}}"></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 [Unit]
-Description=Gunicorn service for NABS application
+Description=NABS web, scheduler and restore worker
 After=network.target postgresql.service
 
 [Service]
@@ -9,7 +9,13 @@ User=nabs
 Group=nabs
 WorkingDirectory=/opt/NABS
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/opt/NABS/venv/bin/gunicorn -c /opt/NABS/supervisor/config_gunicorn.py app:app
+Type=notify
+ExecStart=/opt/NABS/venv/bin/python -u /opt/NABS/nabs.py
+KillMode=mixed
+TimeoutStartSec=120
+TimeoutStopSec=300
+StandardOutput=journal
+StandardError=journal
 Restart=always
 RestartSec=10
 UMask=0027

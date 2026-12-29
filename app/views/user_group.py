@@ -29,7 +29,7 @@ def user_group(user_id: int):
         f"User: {session['user']} ({session['rights']}) opens the user user group"
     )
     if request.method == "POST" and request.form.get("add_associate_user_group_btn"):
-        user_group_id = request.form.get(f"user_group_name")
+        user_group_id = request.form.get("user_group_name")
         result = create_associate_user_group(
             user_group_id=int(user_group_id),
             user_id=int(user_id),
@@ -37,11 +37,11 @@ def user_group(user_id: int):
         if not result:
             flash("Update Error", "warning")
             return redirect(url_for("user_group", user_id=user_id))
-        flash(f"Add association success", "success")
+        flash("Add association success", "success")
         return redirect(url_for("user_group", user_id=user_id))
         #
     if request.method == "POST" and request.form.get("del_group_associate_btn"):
-        user_group_id = request.form.get(f"del_group_associate_btn")
+        user_group_id = request.form.get("del_group_associate_btn")
 
         result = delete_associate_user_group(
             associate_id=int(user_group_id),
@@ -49,7 +49,7 @@ def user_group(user_id: int):
         if not result:
             flash("Delete Error", "warning")
             return redirect(url_for("user_group", user_id=user_id))
-        flash(f"Delete association success", "success")
+        flash("Delete association success", "success")
         return redirect(url_for("user_group", user_id=user_id))
     #
     auth_user = AuthUsers

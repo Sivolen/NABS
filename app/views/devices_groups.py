@@ -20,7 +20,7 @@ def devices_groups():
     settings_menu_active: bool = True
     devices_groups_active: bool = True
     if request.method == "POST" and request.form.get("add_group_btn"):
-        group_name = request.form.get(f"group")
+        group_name = request.form.get("group")
         result: bool = add_device_group(
             group_name=group_name,
         )
@@ -28,11 +28,11 @@ def devices_groups():
             flash("Added group Error", "warning")
             return redirect(url_for("devices_groups"))
 
-        flash(f"Group has been added", "success")
+        flash("Group has been added", "success")
         return redirect(url_for("devices_groups"))
     #
     if request.method == "POST" and request.form.get("del_group_btn"):
-        group_id = int(request.form.get(f"del_group_btn"))
+        group_id = int(request.form.get("del_group_btn"))
         result: bool = del_device_group(
             group_id=group_id,
         )
@@ -40,7 +40,7 @@ def devices_groups():
             flash("Deleting group Error", "warning")
             return redirect(url_for("devices_groups"))
 
-        flash(f"Group has been deleted", "success")
+        flash("Group has been deleted", "success")
         return redirect(url_for("devices_groups"))
     #
     return render_template(

@@ -48,18 +48,18 @@ def associate_settings(user_group_id: int):
                         url_for("associate_settings", user_group_id=user_group_id)
                     )
 
-        flash(f"Add association success", "success")
+        flash("Add association success", "success")
         return redirect(url_for("associate_settings", user_group_id=user_group_id))
     #
     if request.method == "POST" and request.form.get("del_associate_btn"):
-        associate_id: int = int(request.form.get(f"del_associate_btn"))
+        associate_id: int = int(request.form.get("del_associate_btn"))
         result: bool = delete_associate_by_id(
             associate_id=associate_id,
         )
         if not result:
             flash("Delete Error", "warning")
             return redirect(url_for("associate_settings", user_group_id=user_group_id))
-        flash(f"Delete association success", "success")
+        flash("Delete association success", "success")
         return redirect(url_for("associate_settings", user_group_id=user_group_id))
     #
     if request.method == "POST" and request.form.get("del_all_associate_btn"):
@@ -72,7 +72,7 @@ def associate_settings(user_group_id: int):
             )
             if not result:
                 flash("Delete Error", "warning")
-        flash(f"Delete association success", "success")
+        flash("Delete association success", "success")
         return redirect(url_for("associate_settings", user_group_id=user_group_id))
 
     return render_template(

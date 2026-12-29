@@ -1,6 +1,7 @@
 import os
 import unittest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
+from app.modules.dbutils.db_utils import update_device
 from app.modules.dbutils.db_devices import (
     get_device_id,
     get_devices_by_rights,
@@ -74,3 +75,15 @@ class TestDBDevices(unittest.TestCase):
             self.assertEqual(len(result), 1)
             self.assertEqual(result[0]["device_ip"], "10.0.0.1")
             self.assertTrue(result[0]["check_previous_config"])
+
+
+class TestDeviceTransaction(unittest.TestCase):
+    @patch("app.modules.dbutils.db_utils.db")
+    @patch("app.modules.dbutils.db_utils.set_device_groups", side_effect=ValueError)
+    def test_group_failure_rolls_back_device(self, groups, db):
+        self.assertFalse(
+            update_device("sw", 3, "192.0.2.1", "ios", 1, 22, 5, True, {10, 20}, 7)
+        )
+        groups.assert_called_once_with(3, {10, 20}, 7)
+        db.session.commit.assert_not_called()
+        db.session.rollback.assert_called_once()

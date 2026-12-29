@@ -3,7 +3,7 @@
 import time
 from datetime import datetime
 
-from netmiko import NetmikoTimeoutException
+from netmiko import NetmikoAuthenticationException, NetmikoTimeoutException
 from nornir_napalm.plugins.tasks import napalm_get
 from nornir_netmiko.tasks import netmiko_send_command
 from nornir.core.exceptions import (
@@ -32,7 +32,7 @@ from app.modules.dbutils.db_utils import (
     update_device_env,
     update_device_status,
 )
-from app.modules.differ import diff_changed, get_diff_summary
+from app.modules.differ import configs_equal, get_diff_summary
 from app.modules.helpers import Helpers
 from app.modules.validators import driver_commands
 from app.modules.validation.runner import run_validation
@@ -123,6 +123,18 @@ def _release_db_connection() -> None:
         logger.warning(f"Could not release the DB connection: {release_error}")
 
 
+def _connection_stage(error):
+    """Netmiko wraps TCP and SSH failures in the same timeout exception."""
+    if isinstance(error, NetmikoAuthenticationException):
+        return "SSH authentication"
+    if isinstance(error, NetmikoTimeoutException):
+        if str(error).lstrip().startswith("TCP connection to device failed"):
+            return "TCP connect"
+        if "Error reading SSH protocol banner" in str(error):
+            return "SSH banner"
+    return "Open Netmiko session"
+
+
 def _current_backup_error(stage, error, password=None):
     if isinstance(error, NornirSubTaskError):
         error = getattr(error.result, "exception", None) or error
@@ -199,7 +211,6 @@ def custom_backup(
                     if index == len(commands)
                     else f"Prepare device (command {index})"
                 )
-                # read_timeout = 30,  expect_string=r"."
                 result = task.run(
                     netmiko_send_command,
                     command_string=command,
@@ -220,26 +231,15 @@ def custom_backup(
             NornirExecutionError,
             NornirSubTaskError,
         ) as connection_error:
+            # The first subtask opens the session lazily, before sending a command.
+            if isinstance(connection_error, NornirSubTaskError) and (
+                "netmiko" not in task.host.connections
+            ):
+                stage = _connection_stage(connection_error.result.exception)
             error_msg = _current_backup_error(
                 stage, connection_error, task.host.password
             )
-            logger.error(
-                f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
-            )
-            update_ok = update_device_status(
-                device_id=device_id,
-                timestamp=timestamp,
-                connection_status=error_msg,
-            )
-            if not update_ok:
-                logger.critical(f"Failed to write error status for {device_ip} to DB")
-            return {
-                "connection_status": error_msg,
-                "vendor": "Vendor not defined",
-                "model": None,
-                "last_changed": None,
-                "config": None,
-            }
+            return {"connection_status": error_msg, "config": None}
 
 
 def napalm_backup(
@@ -264,23 +264,19 @@ def napalm_backup(
             error_msg = _current_backup_error(
                 "Read config with NAPALM", connection_error, task.host.password
             )
-            logger.error(
-                f"Connection error on Device {device_id} ({device_ip}): {error_msg}"
-            )
-            update_ok = update_device_status(
-                device_id=device_id,
-                timestamp=timestamp,
-                connection_status=error_msg,
-            )
-            if not update_ok:
-                logger.critical(f"Failed to write error status for {device_ip} to DB")
-            return {
-                "connection_status": error_msg,
-                "vendor": "Vendor not defined",
-                "model": None,
-                "last_changed": None,
-                "config": None,
-            }
+            return {"connection_status": error_msg, "config": None}
+
+
+def _close_backup_connections(host):
+    # Nornir otherwise keeps every session until the entire batch ends.
+    try:
+        host.close_connections()
+    except Exception as error:
+        logger.warning(
+            "Failed to close backup session for %s (%s)",
+            host.hostname,
+            type(error).__name__,
+        )
 
 
 def backup_config_on_db(task: Task) -> dict | None:
@@ -296,7 +292,7 @@ def backup_config_on_db(task: Task) -> dict | None:
         device_id = None
         stage = "Look up device in the database"
         try:
-            row = get_device_id(ipaddress=ipaddress)
+            row = get_device_id(ipaddress=ipaddress, device_id=int(task.host.name))
             if not row:
                 logger.error("Device not found in DB: %s", ipaddress)
                 return {
@@ -312,7 +308,10 @@ def backup_config_on_db(task: Task) -> dict | None:
                         "connection_status": "Backup already running",
                     }
                 stage = "Backup processing"
-                outcome = _backup_device(task, ipaddress, device_id, timestamp)
+                try:
+                    outcome = _backup_device(task, ipaddress, device_id, timestamp)
+                finally:
+                    _close_backup_connections(task.host)
                 stage = "Release backup lock"
             return outcome
         except Exception as error:
@@ -372,9 +371,13 @@ def _backup_device(task, ipaddress, device_id, timestamp):
             message = device_result.get("connection_status")
             if not message or message == "Ok":
                 message = "Empty configuration"
-            update_device_status(
-                device_id=device_id, timestamp=timestamp, connection_status=message
+            logger.error(
+                "Backup failed on device %s (%s): %s", device_id, ipaddress, message
             )
+            if not update_device_status(
+                device_id=device_id, timestamp=timestamp, connection_status=message
+            ):
+                logger.critical("Failed to save error status for %s", ipaddress)
             return {"connection_status": message}
 
         candidate_config, removed_notifications = remove_console_notifications(
@@ -450,9 +453,14 @@ def _backup_device(task, ipaddress, device_id, timestamp):
         "timestamp": timestamp,
         "connection_status": "Ok",
     }
-    changed = not last_config or not diff_changed(candidate_config, last_config_content)
+    changed = not last_config or not configs_equal(
+        candidate_config, last_config_content
+    )
     if changed and not write_config(
-        ipaddress=ipaddress, config=candidate_config, timestamp=timestamp
+        device_id=device_id,
+        ipaddress=ipaddress,
+        config=candidate_config,
+        timestamp=timestamp,
     ):
         message = "Could not save configuration"
         update_device_status(

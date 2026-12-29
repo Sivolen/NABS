@@ -15,7 +15,6 @@ from restore_test_support import (  # noqa: E402
     PRE,
     TARGET,
     Env,
-    make_job,
     profile_yaml,
 )
 

@@ -24,10 +24,17 @@ from flask import (
 
 from app import app, db, logger
 from app.modules.auth.auth_users_ldap import check_auth
+from app.modules.access import parse_id
+from app.modules.restore import db_store, inspection
+from app.modules.restore.adapters.base import device_identity
 from app.modules.restore import states as st
-from app.modules.restore.engine import CONFIRMATION_TTL_SECONDS
-from app.modules.restore.profile_service import ProfileService
-from app.modules.restore.profiles import SOURCES
+from app.modules.restore.engine import CONFIRMATION_TTL_SECONDS, RestoreEngine
+from app.modules.restore.profile_service import MAX_BULK_DEVICES, ProfileService
+from app.modules.restore.profiles import (
+    SOURCES,
+    CompositeProfileProvider,
+    get_builtin_provider,
+)
 from app.modules.restore.service import (
     CONFLICT,
     FORBIDDEN,
@@ -77,23 +84,13 @@ def restore_schema_error(error):
 
 def _services():
     """(RestoreService, ProfileService) for one request; the tests replace this."""
-    from app.modules.restore.db_store import (
-        DbConfigStore,
-        DbDeviceProvider,
-        DbJobStore,
-        DbProfileRepo,
-    )
-    from app.modules.restore.engine import RestoreEngine
-    from app.modules.restore.profiles import CompositeProfileProvider
-    from app.views.restore_profiles import _builtin_provider
-
     store, configs, devices, repo = (
-        DbJobStore(),
-        DbConfigStore(),
-        DbDeviceProvider(),
-        DbProfileRepo(),
+        db_store.DbJobStore(),
+        db_store.DbConfigStore(),
+        db_store.DbDeviceProvider(),
+        db_store.DbProfileRepo(),
     )
-    builtin = _builtin_provider()
+    builtin = get_builtin_provider()
     # the web process only confirms and cancels: its engine has NO adapters, so it can
     # never open a connection to a device
     engine = RestoreEngine(store, configs, devices, lambda adapter_type: None)
@@ -347,15 +344,6 @@ def restore_job_resolve(job_id):
 @check_auth
 def restore_device_inspection(device_id):
     """Request/read a software inspection; the web process never opens SSH."""
-    from app.modules.access import parse_id
-    from app.modules.restore.inspection import (
-        DbInspectionStore,
-        FACTS_TTL,
-        device_identity,
-        now_utc,
-        probe_for,
-    )
-
     restore, _ = _services()
     try:
         user = restore._require_role(session)
@@ -366,12 +354,12 @@ def restore_device_inspection(device_id):
         device = restore.devices.get_device(parsed)
         if device is None:
             raise ServiceError(NOT_FOUND, "Device not found")
-        supported = probe_for(device) is not None
+        supported = inspection.probe_for(device) is not None
         if request.method == "POST" and not supported:
             raise ServiceError(
                 INVALID, "Software detection is not implemented for this platform yet"
             )
-        store = DbInspectionStore()
+        store = inspection.DbInspectionStore()
         row = (
             store.request(device, user)
             if request.method == "POST"
@@ -384,8 +372,8 @@ def restore_device_inspection(device_id):
             and row["identity"] == device_identity(device)
             and row["completed_at"]
             and 0
-            <= (now_utc() - row["completed_at"]).total_seconds()
-            <= FACTS_TTL.total_seconds()
+            <= (inspection.now_utc() - row["completed_at"]).total_seconds()
+            <= inspection.FACTS_TTL.total_seconds()
         )
         return (
             jsonify(
@@ -411,10 +399,6 @@ def restore_device_inspection(device_id):
 @check_auth
 def restore_device_inspections():
     """Queue read-only inspections for an explicitly selected batch."""
-    from app.modules.access import parse_id
-    from app.modules.restore.inspection import DbInspectionStore, probe_for
-    from app.modules.restore.profile_service import MAX_BULK_DEVICES
-
     restore, _ = _services()
     try:
         user = restore._require_role(session)
@@ -428,11 +412,11 @@ def restore_device_inspections():
         # Authorize the entire batch before writing its first request.
         for device_id in ids:
             restore._require_device(session, device_id)
-        store = DbInspectionStore()
+        store = inspection.DbInspectionStore()
         queued, skipped = [], []
         for device_id in ids:
             device = restore.devices.get_device(device_id)
-            if device is None or probe_for(device) is None:
+            if device is None or inspection.probe_for(device) is None:
                 skipped.append(
                     {
                         "device_id": device_id,

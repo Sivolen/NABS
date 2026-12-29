@@ -362,21 +362,14 @@ class SDevice(HwDevice):
                 if reply == "y":
                     self.saved_over_next = True
                 return self._ask_reboot(index + 1)
-            if kind == "reboot":
+            if kind in ("reboot", "combined"):
                 if reply == "y":
+                    if kind == "combined":
+                        self.saved_over_next = True
                     self.do_reboot()
                     raise OSError("socket is closed")
                 return self.reply("Info: The reboot was cancelled.")
             return self.reply("Info: Cancelled.")
-
-        if kind == "combined":
-
-            def answer(reply):  # noqa: F811 - a single question that saves AND reboots
-                if reply == "y":
-                    self.saved_over_next = True
-                    self.do_reboot()
-                    raise OSError("socket is closed")
-                return self.reply("Info: The reboot was cancelled.")
 
         return self.question(text, answer)
 

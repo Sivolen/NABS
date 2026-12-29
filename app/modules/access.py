@@ -13,6 +13,8 @@ groups own this device" is injected and defaults to check_allowed_device().
 
 from typing import Callable, Mapping, Optional
 
+from app.modules.dbutils import db_users_permission
+
 ADMIN_ROLES = ("sadmin", "admin")
 
 # ids are PostgreSQL integers; anything bigger cannot be a real row id
@@ -32,6 +34,9 @@ def parse_id(value) -> Optional[int]:
         text = value.strip()
         if not text.isascii() or not text.isdigit():
             return None
+        text = text.lstrip("0") or "0"
+        if len(text) > len(str(MAX_ID)):
+            return None
         number = int(text)
     else:
         return None
@@ -48,10 +53,9 @@ def has_admin_role(session_obj: Mapping) -> bool:
 
 
 def _default_group_lookup(groups: list, device_id: int) -> bool:
-    # imported lazily: pulls in the models / the database
-    from app.modules.dbutils.db_users_permission import check_allowed_device
-
-    return check_allowed_device(groups_id=groups, device_id=device_id)
+    return db_users_permission.check_allowed_device(
+        groups_id=groups, device_id=device_id
+    )
 
 
 def can_access_device(

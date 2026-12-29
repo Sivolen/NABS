@@ -19,6 +19,13 @@ def search():
             request_data=request_data, user_id=int(session["user_id"])
         )
 
+        if response_data is None:
+            message = "Configuration search failed. Please try again."
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return jsonify(success=False, message=message), 500
+            flash(message, "danger")
+            return redirect(url_for("search"))
+
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             # AJAX запрос: возвращаем JSON
             if response_data:

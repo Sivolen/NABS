@@ -4,6 +4,7 @@ from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from app import logger
+from app.modules.bulk_backup import run_backup
 
 _background_scheduler: Optional[BackgroundScheduler] = None
 
@@ -42,8 +43,6 @@ def scheduled_backup() -> None:
     if sched is None or not hasattr(sched, "app"):
         logger.warning("Scheduler not properly initialized, cannot run backup")
         return
-
-    from backuper import run_backup
 
     with sched.app.app_context():  # type: ignore[attr-defined]
         run_backup()

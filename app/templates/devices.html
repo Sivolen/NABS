@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}Devices{% endblock %}
 {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/device_actions.css', v=ui) }}">
 <div class="fade-in">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
@@ -69,27 +70,27 @@
                             <td class="align-middle text-center" id="td_last_update_{{ device.device_id }}">{{ device.timestamp }}</td>
                             <td class="align-middle text-center" id="td_last_changed_{{ device.device_id }}">{{ device.last_config_timestamp or '—' }}</td>
                             <td class="align-middle text-center">
-                                <div class="btn-group btn-group-sm" role="group">
+                                <div class="device-actions" role="group" aria-label="Actions for {{ device.hostname }}">
                                     {% if device.last_config_timestamp %}
-                                    <a href="/config_page/{{ device.device_id }}" class="btn btn-outline-secondary" data-action="view-config" title="View Config"><i class="bi bi-eye"></i></a>
+                                    <a href="/config_page/{{ device.device_id }}" class="btn device-action" data-action="view-config" title="View Config" aria-label="View configuration"><i class="bi bi-eye" aria-hidden="true"></i></a>
                                     {% else %}
-                                    <a href="#" class="btn btn-outline-secondary disabled" data-action="view-config" title="No config" aria-disabled="true" tabindex="-1"><i class="bi bi-eye-slash"></i></a>
+                                    <a class="btn device-action disabled" role="link" data-action="view-config" title="No config" aria-label="No config" aria-disabled="true" tabindex="-1"><i class="bi bi-eye-slash" aria-hidden="true"></i></a>
                                     {% endif %}
 
                                     {% if device.check_previous_config %}
-                                    <a href="/diff_page/{{ device.device_id }}" class="btn btn-outline-secondary" data-action="compare-config" title="Compare"><i class="bi bi-arrow-left-right"></i></a>
+                                    <a href="/diff_page/{{ device.device_id }}" class="btn device-action" data-action="compare-config" title="Compare configurations" aria-label="Compare configurations"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
                                     {% else %}
-                                    <a href="#" class="btn btn-outline-secondary disabled" data-action="compare-config" title="Compare not available" aria-disabled="true" tabindex="-1"><i class="bi bi-arrow-left-right"></i></a>
+                                    <a class="btn device-action disabled" role="link" data-action="compare-config" title="Compare not available" aria-label="Compare not available" aria-disabled="true" tabindex="-1"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
                                     {% endif %}
-                                    <button class="btn btn-outline-primary" onclick="checkDevice(this)" data-backup-device-id="{{ device.device_id }}" {% if device.device_id in pending_backup_ids %}data-backup-pending="true"{% endif %} title="Check now">
-                                        <i class="bi bi-arrow-repeat"></i>
+                                    <button type="button" class="btn device-action device-action--primary" onclick="checkDevice(this)" data-backup-device-id="{{ device.device_id }}" {% if device.device_id in pending_backup_ids %}data-backup-pending="true"{% endif %} title="Check now" aria-label="Check device and save backup">
+                                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                                     </button>
                                     {% if session.rights in ['sadmin','admin'] %}
-                                    <button class="btn btn-outline-info" onclick="uploadConfig(this, {{ device.device_id }})" title="Upload config from file">
-                                        <i class="bi bi-cloud-upload"></i>
+                                    <button type="button" class="btn device-action" onclick="uploadConfig(this, {{ device.device_id }})" title="Upload config from file" aria-label="Upload config from file">
+                                        <i class="bi bi-cloud-upload" aria-hidden="true"></i>
                                     </button>
-                                    <button class="btn btn-outline-warning" onclick="getDeviceData({{ device.device_id }})" data-bs-toggle="modal" data-bs-target="#ModalDeviceSetting" title="Edit">
-                                        <i class="bi bi-gear"></i>
+                                    <button type="button" class="btn device-action" onclick="getDeviceData({{ device.device_id }})" data-bs-toggle="modal" data-bs-target="#ModalDeviceSetting" title="Edit device" aria-label="Edit device">
+                                        <i class="bi bi-gear" aria-hidden="true"></i>
                                     </button>
                                     {% endif %}
                                 </div>
@@ -115,9 +116,10 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body">
                     <div class="row g-3">
+                        <h6 class="col-12 mb-0 text-muted"><i class="bi bi-hdd-network me-1"></i> Device information</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Device group *</label>
-                            <select class="form-select" name="device_group" required>
+                            <label class="form-label" for="add-device-group">Device group *</label>
+                            <select class="form-select" id="add-device-group" name="device_group" required>
                                 <option value="">Choose</option>
                                 {% for group in groups|reverse %}
                                 <option value="{{ group.devices_group_id }}">{{ group.group_name }}</option>
@@ -125,16 +127,18 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Hostname *</label>
-                            <input type="text" class="form-control" name="add_hostname" required>
+                            <label class="form-label" for="add-hostname">Hostname *</label>
+                            <input type="text" class="form-control" id="add-hostname" name="add_hostname" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">IP Address *</label>
-                            <input type="text" class="form-control" name="add_ipaddress" required>
+                            <label class="form-label" for="add-ipaddress">IP Address *</label>
+                            <input type="text" class="form-control" id="add-ipaddress" name="add_ipaddress" required pattern="(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}" inputmode="decimal">
+                            <div class="invalid-feedback">Enter a valid IPv4 address.</div>
                         </div>
+                        <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-plug me-1"></i> Connection</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Platform *</label>
-                            <select class="selectpicker show-tick w-100" name="add_platform" data-live-search="true" required>
+                            <label class="form-label" for="add-platform">Platform *</label>
+                            <select class="selectpicker show-tick w-100" id="add-platform" name="add_platform" data-live-search="true" required>
                                 <optgroup label="Napalm Drivers">
                                     {% for driver in drivers %}<option value="{{ driver.driver }}">{{ driver.name }}</option>{% endfor %}
                                 </optgroup>
@@ -146,19 +150,25 @@
                             </select>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label">Credentials *</label>
-                            <select class="form-select" name="add_credentials_profile" required>
+                            <label class="form-label" for="add-credentials">Credentials *</label>
+                            <select class="form-select" id="add-credentials" name="add_credentials_profile" required>
                                     <option value="">Choose a profile</option>
                                 {% for cred in credentials_profiles %}<option value="{{ cred.credentials_id }}">{{ cred.credentials_name }}</option>{% endfor %}
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Port</label>
-                            <input type="number" class="form-control" name="add_port" value="22" min="1" max="65535" required>
+                            <label class="form-label" for="add-port">Port</label>
+                            <input type="number" class="form-control" id="add-port" name="add_port" value="22" min="1" max="65535" required>
+                            <div class="invalid-feedback">Enter a port from 1 to 65535.</div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label">User Groups</label>
-                            <select class="selectpicker w-100" name="add_user_groups" multiple data-live-search="true">
+                        <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary device-test-connection"><i class="bi bi-plug"></i> Test connection</button>
+                            <span class="device-connection-result small" role="status"></span>
+                        </div>
+                        <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
+                        <div class="col-md-8">
+                            <label class="form-label" for="add-user-groups">User Groups</label>
+                            <select class="selectpicker w-100" id="add-user-groups" name="add_user_groups" multiple data-live-search="true">
                                 {% for g in user_groups %}<option value="{{ g.user_group_id }}">{{ g.user_group_name }}</option>{% endfor %}
                             </select>
                         </div>
@@ -174,6 +184,7 @@
                     {% if not credentials_profiles %}
                     <a href="{{ url_for('credentials') }}" class="me-auto">Set up a credentials profile first</a>
                     {% endif %}
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" name="add_device_btn" class="btn btn-primary" value="add_device_btn" {% if not credentials_profiles %}disabled{% endif %}>Add Device</button>
                 </div>
             </form>
@@ -189,57 +200,66 @@
                 <h5 class="modal-title" id="ModalDeviceSettingLabel">Device Settings</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="post">
+            <form method="post" class="needs-validation" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div id="device-settings-message" class="modal-body" role="status">Loading device settings…</div>
                 <div class="modal-body device-settings-fields" hidden>
                     <div class="row g-3">
+                        <h6 class="col-12 mb-0 text-muted"><i class="bi bi-hdd-network me-1"></i> Device information</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Group</label>
-                            <select class="form-select" id="device-group" name="device-group"></select>
+                            <label class="form-label" for="device-group">Group</label>
+                            <select class="form-select" id="device-group" name="device-group" required></select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Hostname</label>
-                            <input type="text" class="form-control" id="hostname" name="hostname">
+                            <label class="form-label" for="hostname">Hostname</label>
+                            <input type="text" class="form-control" id="hostname" name="hostname" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">IP Address</label>
-                            <input type="text" class="form-control" id="ipaddress" name="ipaddress">
+                            <label class="form-label" for="ipaddress">IP Address</label>
+                            <input type="text" class="form-control" id="ipaddress" name="ipaddress" required pattern="(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}" inputmode="decimal">
+                            <div class="invalid-feedback">Enter a valid IPv4 address.</div>
                         </div>
+                        <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-plug me-1"></i> Connection</h6>
                         <div class="col-md-6">
-                            <label class="form-label">Platform</label>
-                            <select class="selectpicker w-100" id="platform" name="platform" data-live-search="true"></select>
+                            <label class="form-label" for="platform">Platform</label>
+                            <select class="selectpicker w-100" id="platform" name="platform" data-live-search="true" required></select>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label">Credentials</label>
-                            <select class="form-select" id="credentials_profile" name="credentials_profile"></select>
+                            <label class="form-label" for="credentials_profile">Credentials</label>
+                            <select class="form-select" id="credentials_profile" name="credentials_profile" required></select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label">Port</label>
-                            <input type="text" class="form-control" id="port" name="port">
+                            <label class="form-label" for="port">Port</label>
+                            <input type="number" class="form-control" id="port" name="port" min="1" max="65535" required>
+                            <div class="invalid-feedback">Enter a port from 1 to 65535.</div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label">User Groups</label>
+                        <div class="col-12 d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary device-test-connection"><i class="bi bi-plug"></i> Test connection</button>
+                            <span class="device-connection-result small" role="status"></span>
+                        </div>
+                        <h6 class="col-12 mb-0 border-top pt-3 text-muted"><i class="bi bi-people me-1"></i> Access and backup</h6>
+                        <div class="col-md-8">
+                            <label class="form-label" for="user-group">User Groups</label>
                             <select class="selectpicker w-100" id="user-group" name="user-group" multiple data-live-search="true"></select>
-                        </div>
-                        <div class="col-md-12">
-                            <label class="form-label">Validation Profile (optional override)</label>
-                            <select class="form-select" id="validation_profile" name="validation_profile">
-                                <option value="0">Auto (match by driver)</option>
-                            </select>
                         </div>
                         <div class="col-md-12">
                             <div class="form-check form-switch">
                                 <input class="form-check-input" type="checkbox" id="flexSwitchCheckChecked" name="is_enabled_switch">
-                                <label class="form-check-label">Enabled</label>
+                                <label class="form-check-label" for="flexSwitchCheckChecked">Enabled</label>
                             </div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-body device-settings-fields" hidden>
                     <hr>
-                    <h6>Configuration Validation</h6>
+                    <h6 class="text-muted"><i class="bi bi-shield-check me-1"></i> Configuration validation</h6>
                     <div class="row g-3">
+                        <div class="col-12">
+                            <label for="validation_profile" class="form-label">Validation Profile (optional override)</label>
+                            <select class="form-select" id="validation_profile" name="validation_profile">
+                                <option value="0">Auto (match by driver)</option>
+                            </select>
+                        </div>
                         <div class="col-md-4">
                             <label class="form-label">Status</label>
                             <div id="validation_status_icon" class="fs-3">
@@ -266,14 +286,62 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" name="edit_device_btn" class="btn btn-warning" id="edit_device_btn" disabled>Update</button>
-                    <button type="submit" name="del_device_btn" class="btn btn-danger" id="del_device_btn" disabled>Delete</button>
+                    <button type="submit" name="del_device_btn" class="btn btn-outline-danger me-auto" id="del_device_btn" formnovalidate disabled>Delete</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" name="edit_device_btn" class="btn btn-primary" id="edit_device_btn" disabled>Save changes</button>
                 </div>
                 <input type="hidden" id="modal_device_id" value="">
             </form>
         </div>
     </div>
 </div>
+<script>
+  document.querySelectorAll('.device-test-connection').forEach(button => {
+      const form = button.closest('form');
+      const result = form.querySelector('.device-connection-result');
+      const fields = ['address', 'port', 'platform', 'credentials_id'].map((key, index) => {
+          const names = [['add_ipaddress', 'ipaddress'], ['add_port', 'port'], ['add_platform', 'platform'], ['add_credentials_profile', 'credentials_profile']][index];
+          return [key, form.elements[names[0]] || form.elements[names[1]]];
+      });
+      let sequence = 0;
+      function reset() {
+          sequence++;
+          result.textContent = '';
+      }
+      fields.forEach(([, field]) => field.addEventListener('input', reset));
+      fields.forEach(([, field]) => field.addEventListener('change', reset));
+      form.closest('.modal').addEventListener('hidden.bs.modal', reset);
+      button.addEventListener('click', async () => {
+          if (fields.some(([, field]) => !field.value || !field.checkValidity())) {
+              result.className = 'device-connection-result small text-danger';
+              result.textContent = 'Complete the connection fields first.';
+              return;
+          }
+          const current = ++sequence;
+          button.disabled = true;
+          result.className = 'device-connection-result small text-muted';
+          result.textContent = 'Connecting…';
+          try {
+              const response = await fetch({{ url_for('test_device_connection')|tojson }}, {
+                  method: 'POST',
+                  headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.elements.csrf_token.value},
+                  body: JSON.stringify(Object.fromEntries(fields.map(([key, field]) => [key, field.value])))
+              });
+              const data = await response.json();
+              if (current !== sequence) return;
+              if (!response.ok || data.status !== 'ok') throw new Error(data.error || 'Connection failed');
+              result.className = 'device-connection-result small text-success';
+              result.textContent = 'Connected successfully.';
+          } catch (error) {
+              if (current !== sequence) return;
+              result.className = 'device-connection-result small text-danger';
+              result.textContent = error.message;
+          } finally {
+              button.disabled = false;
+          }
+      });
+  });
+</script>
 <script>
   (function() {
     "use strict";
@@ -282,6 +350,7 @@
     // Loop over them and prevent submission
     Array.prototype.slice.call(forms).forEach(function(form) {
       form.addEventListener("submit", function(event) {
+        if (event.submitter && event.submitter.formNoValidate) return;
         if (!form.checkValidity()) {
           event.preventDefault();
           event.stopPropagation();
@@ -339,19 +408,23 @@ function updateDeviceRow(state) {
     row.querySelector("#td_vendor_" + id).textContent = state.vendor || "—";
     row.querySelector("#td_last_update_" + id).textContent = state.timestamp || "—";
     row.querySelector("#td_last_changed_" + id).textContent = state.last_changed || "—";
-    setConfigLink("view-config", state.has_config, "/config_page/", "View Config", "No config");
-    setConfigLink("compare-config", state.can_compare, "/diff_page/", "Compare", "Compare not available");
+    setConfigLink("view-config", state.has_config, "/config_page/", "View configuration", "No config");
+    setConfigLink("compare-config", state.can_compare, "/diff_page/", "Compare configurations", "Compare not available");
     refreshDeviceTableRow(status);
 
     function setConfigLink(action, enabled, path, activeTitle, inactiveTitle) {
         const link = row.querySelector('[data-action="' + action + '"]');
-        link.href = enabled ? path + id : "#";
         link.title = enabled ? activeTitle : inactiveTitle;
+        link.setAttribute("aria-label", link.title);
         link.classList.toggle("disabled", !enabled);
         if (enabled) {
+            link.href = path + id;
+            link.removeAttribute("role");
             link.removeAttribute("aria-disabled");
             link.removeAttribute("tabindex");
         } else {
+            link.removeAttribute("href");
+            link.setAttribute("role", "link");
             link.setAttribute("aria-disabled", "true");
             link.setAttribute("tabindex", "-1");
         }
@@ -371,6 +444,7 @@ async function checkDevice(btn, resume = false) {
     const originalIcon = btn.innerHTML;
     const url = "/api/devices/" + btn.dataset.backupDeviceId + "/backup";
     btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-label="Checking device"></span>';
 
     async function fetchJob(method) {
@@ -402,6 +476,7 @@ async function checkDevice(btn, resume = false) {
     } finally {
         btn.innerHTML = originalIcon;
         btn.disabled = false;
+        btn.removeAttribute("aria-busy");
     }
 }
 
@@ -410,131 +485,6 @@ $(function () {
         checkDevice(this, true);
     });
 });
-</script>
-<script>
-  function getDeviceData1(device_id) {
-    var server_data = {
-      device_id: device_id,
-    };
-    $.ajax({
-      type: "POST",
-      url: "/device_settings/",
-      data: JSON.stringify(server_data),
-      contentType: "application/json",
-      dataType: "json",
-      // async : false,
-      success: function(result) {
-        if (result["status"] != "none") {
-          $("#ModalDeviceSettingLabel").html(result["device_hostname"] + ": " + "(" + result["device_ipaddress"] + ")");
-          //
-          $("#device-group").children().remove().end();
-          for (let group in result["devices_group"]) {
-            if (result["devices_group"][group]["group_name"] == result["device_group"]) {
-              $("#device-group").append(new Option(result["devices_group"][group]["group_name"], result["devices_group"][group]["devices_group_id"], true, true));
-            } else {
-              $("#device-group").append(new Option(result["devices_group"][group]["group_name"], result["devices_group"][group]["devices_group_id"]));
-            }
-          }
-          // is enabled switch
-          if (result["is_enabled"] == true) {
-            document.getElementById("flexSwitchCheckChecked").setAttribute("checked", "checked");
-          } else {
-            document.getElementById("flexSwitchCheckChecked").removeAttribute("checked");
-          }
-          //
-          $("#hostname").val(result["device_hostname"]);
-          $("#ipaddress").val(result["device_ipaddress"]);
-          //
-          //$("#platform").children().remove().end();
-          //for (let driver_count in result["drivers"]) {
-          //  if (result["drivers"][driver_count]["driver"] == result["device_driver"]) {
-          //    $("#platform").append(new Option(result["drivers"][driver_count]["name"], result["drivers"][driver_count]["driver"], true, true));
-          //  } else {
-          //    $("#platform").append(new Option(result["drivers"][driver_count]["name"], result["drivers"][driver_count]["driver"]));
-          //  }
-          //}
-          //
-          $("#credentials_profile").children().remove().end();
-          for (let credentials_count in result["credentials_profiles"]) {
-            if (result["credentials_profiles"][credentials_count]["credentials_id"] == result["credentials_id"]) {
-              $("#credentials_profile").append(new Option(result["credentials_profiles"][credentials_count]["credentials_name"], result["credentials_profiles"][credentials_count]["credentials_id"], true, true));
-            } else {
-              $("#credentials_profile").append(new Option(result["credentials_profiles"][credentials_count]["credentials_name"], result["credentials_profiles"][credentials_count]["credentials_id"]));
-            }
-          }
-          //
-          $("#port").val(result["ssh_port"]);
-          //
-          let select = $("#user-group");
-          select.find("option").remove(); // remove all options
-          select.selectpicker("destroy"); // temporary patch!
-          select.selectpicker(); // temporary patch!
-          for (let group in result["user_groups"]) {
-            if (result["user_group"].includes(result["user_groups"][group]["user_group_name"])) {
-              $("#user-group").append(new Option(result["user_groups"][group]["user_group_name"], result["user_groups"][group]["user_group_id"], true, true));
-            } else {
-              $("#user-group").append(new Option(result["user_groups"][group]["user_group_name"], result["user_groups"][group]["user_group_id"]));
-            }
-          }
-          $("#user-group").selectpicker("refresh");
-          //
-          let platform = $("#platform");
-          //platform.find("option").remove(); // remove all options
-          platform.find("optgroup[label='Napalm Drivers']").remove(); // remove all options
-          platform.find("optgroup[label='Custom Drivers']").remove(); // remove all options
-          platform.selectpicker("destroy"); // temporary patch!
-          platform.selectpicker(); // temporary patch!
-          //
-          var napalmOptgroup = document.createElement("optgroup");
-              napalmOptgroup.label = "Napalm Drivers";
-              napalmOptgroup.setAttribute("data-max-options", "2");
-          //
-          for (let napalm_driver_count in result["drivers"]) {
-            let option = document.createElement("option");
-            option.value = result["drivers"][napalm_driver_count]["driver"];
-            option.text = result["drivers"][napalm_driver_count]["name"];
-            if (result["drivers"][napalm_driver_count]["driver"] == result["device_driver"]) {
-              option.selected = true;
-            }
-            napalmOptgroup.appendChild(option);
-          }
-          //
-          var customOptgroup = document.createElement("optgroup");
-              customOptgroup.label = "Custom Drivers";
-              customOptgroup.setAttribute("data-max-options", "2");
-          //
-          for (let custom_driver_count in result["custom_drivers"]) {
-            let option = document.createElement("option");
-              option.value = "custom_" + result["custom_drivers"][custom_driver_count]["custom_drivers_id"];
-              option.text = result["custom_drivers"][custom_driver_count]["drivers_vendor"] + " " + result["custom_drivers"][custom_driver_count]["drivers_model"];
-              option.setAttribute("data-subtext", "Author: " + result["custom_drivers"][custom_driver_count]["drivers_name"]);
-
-            if (result["custom_drivers"][custom_driver_count]["custom_drivers_id"] == result["device_driver"]) {
-              //platform.find("optgroup[label='Custom Drivers']").append(new Option(result["custom_drivers"][custom_driver_count]["drivers_vendor"], "custom_" + result["custom_drivers"][custom_driver_count]["custom_drivers_id"], true, true));
-              option.selected = true;
-            }
-            customOptgroup.appendChild(option);
-          }
-          platform.append(napalmOptgroup);
-          platform.append(customOptgroup);
-          platform.selectpicker("refresh");
-          //
-          $("#edit_device_btn").val(device_id);
-          $("#del_device_btn").val(device_id);
-          //$("#modal-body").html(modal_body);
-          if (result["status"] == "none") {
-            //show toasts param
-            var toastLiveExample = document.getElementById("liveToast");
-            var toast = new bootstrap.Toast(toastLiveExample);
-            toast.show();
-            // show toasts
-            document.getElementById("number-of-changes").innerHTML = result["status"];
-            document.getElementById("toasts_strong").innerHTML = "Config";
-          }
-        }
-      },
-    });
-  }
 </script>
 <script>
 let deviceSettingsRequest = 0;
@@ -575,7 +525,7 @@ function getDeviceData(device_id) {
     })
     .done(function(result) {
         if (requestNumber !== deviceSettingsRequest) return;
-        if (!result || !result.device_ipaddress) {
+        if (!result?.device_ipaddress || !Array.isArray(result.user_group) || !Array.isArray(result.user_groups)) {
             handleError();
             return;
         }
@@ -602,8 +552,7 @@ function getDeviceData(device_id) {
             result.user_groups,
             "user_group_name",
             "user_group_id",
-            result.user_group,
-            true
+            result.user_group
         );
 
         updatePlatformSelect(
@@ -650,61 +599,23 @@ function getDeviceData(device_id) {
         });
     }
 
-    function updateSelectPicker($select, data, textKey, valueKey, selectedValues, isMulti = false) {
+    function updateSelectPicker($select, data, textKey, valueKey, selectedValues) {
         $select.selectpicker("destroy").empty();
 
         data.forEach(item => {
             const value = item[valueKey];
             const text = item[textKey];
-            const selected = isMulti
-                ? selectedValues.includes(item[textKey])
-                : item[valueKey] == selectedValues; // Compare by valueKey
+            const selected = selectedValues.includes(value); // Compare by valueKey
 
             $select.append(new Option(text, value, selected, selected));
         });
 
         $select.selectpicker({
             liveSearch: true,
-            multiple: isMulti,
-            actionsBox: isMulti,
-            selectedTextFormat: isMulti ? "count > 2" : "static",
+            multiple: true,
+            actionsBox: true,
+            selectedTextFormat: "count > 2",
             showSubtext: true
-        });
-    }
-
-    function updatePlatformSelect1($select, drivers, customDrivers, selectedDriver) {
-        $select.selectpicker("destroy").empty();
-
-        const createOptGroup = (label, items, isCustom = false) => {
-            const group = document.createElement("optgroup");
-            group.label = label;
-            group.dataset.maxOptions = 2;
-
-            items.forEach(item => {
-                const value = isCustom ? item.custom_drivers_id : item.driver;
-                const text = isCustom
-                    ? `${item.drivers_vendor} ${item.drivers_model}`
-                    : item.name;
-
-                const option = new Option(text, value);
-                option.selected = (value == selectedDriver);
-
-                if (isCustom) {
-                    option.dataset.subtext = `Author: ${item.drivers_name}`;
-                }
-
-                group.appendChild(option);
-            });
-            return group;
-        };
-
-        $select.append(createOptGroup("Napalm Drivers", drivers));
-        $select.append(createOptGroup("Custom Drivers", customDrivers, true));
-
-        $select.selectpicker({
-            liveSearch: true,
-            showSubtext: true,
-            dropupAuto: false
         });
     }
 
@@ -781,6 +692,7 @@ function uploadConfig(btn, deviceId) {
         data.append("config_file", file);
         const originalIcon = btn.innerHTML;
         btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
         btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
 
         $.ajax({
@@ -798,6 +710,7 @@ function uploadConfig(btn, deviceId) {
         }).always(() => {
             btn.innerHTML = originalIcon;
             btn.disabled = false;
+            btn.removeAttribute("aria-busy");
         });
     };
     input.click();
@@ -866,15 +779,16 @@ function updateValidationStatus(deviceId) {
                 $viewBtn.prop('disabled', true).removeAttr('data-report-url');
             }
 
-            if (res.failed_rules && res.failed_rules.length) {
-                let html = '<div class="alert alert-danger py-2 px-3 mb-0 mt-2 small"><b>Failed rules:</b><ul class="mb-0">';
-                res.failed_rules.forEach(function(r) {
-                    html += `<li><b>${r.rule_name}</b>: ${r.message || ''}</li>`;
-                });
-                html += '</ul></div>';
-                $failedRules.html(html);
-            } else {
-                $failedRules.html('');
+            $failedRules.empty();
+            if (res.failed_rules?.length) {
+                const box = $('<div class="alert alert-danger py-2 px-3 mb-0 mt-2 small"><b>Failed rules:</b></div>');
+                const list = $('<ul class="mb-0"></ul>').appendTo(box);
+                for (const rule of res.failed_rules) {
+                    const item = $('<li>').appendTo(list);
+                    $('<b>').text(rule.rule_name).appendTo(item);
+                    item.append(document.createTextNode(': ' + (rule.message || '')));
+                }
+                $failedRules.append(box);
             }
         }
     });
@@ -905,18 +819,23 @@ function toggleValidationHistory() {
             container.innerHTML = '<span class="text-muted small">No validation runs yet.</span>';
             return;
         }
-        let html = '<table class="table table-sm mb-0"><tbody>';
-        res.history.forEach(function(h) {
-            const icon = h.status === 'passed'
-                ? '<i class="bi bi-check-circle-fill text-success"></i>'
-                : h.status === 'failed'
-                    ? '<i class="bi bi-x-circle-fill text-danger"></i>'
-                    : '<i class="bi bi-question-circle-fill text-muted"></i>';
-            html += `<tr><td>${icon}</td><td>${h.started_at || '—'}</td><td>${h.status}</td>` +
-                    `<td><a href="/validation_report/${h.id}" target="_blank">View</a></td></tr>`;
-        });
-        html += '</tbody></table>';
-        container.innerHTML = html;
+        const body = document.createElement("tbody");
+        for (const h of res.history) {
+            const row = body.insertRow();
+            row.insertCell().innerHTML = validationIconHtml(h.status, null);
+            row.insertCell().textContent = h.started_at || "—";
+            row.insertCell().textContent = h.status;
+            const link = document.createElement("a");
+            link.href = "/validation_report/" + encodeURIComponent(h.id);
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "View";
+            row.insertCell().append(link);
+        }
+        const table = document.createElement("table");
+        table.className = "table table-sm mb-0";
+        table.append(body);
+        container.replaceChildren(table);
     }).fail(function() {
         if (deviceId !== $("#modal_device_id").val()) return;
         container.innerHTML = '<span class="text-danger small">Failed to load history</span>';

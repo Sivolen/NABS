@@ -5,6 +5,8 @@ Does not interact with the scheduler process directly; relies on database heartb
 
 import logging
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+from config import SCHEDULER_TIMEZONE
 from typing import Dict, Any
 
 from app import app
@@ -17,15 +19,12 @@ from app.modules.dbutils.db_scheduler import (
 
 logger = logging.getLogger(__name__)
 
-JOB_ID = "backup_job"
 
-
-def update_scheduler_job() -> None:
-    """
-    Placeholder function for compatibility.
-    In the standalone scheduler architecture, this does nothing.
-    """
-    pass
+def scheduler_time(stamp):
+    """Database heartbeats and run times without an offset are UTC."""
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return stamp.astimezone(ZoneInfo(SCHEDULER_TIMEZONE))
 
 
 def is_scheduler_running() -> bool:
@@ -100,10 +99,7 @@ def get_scheduler_next_run_time() -> dict:
         if enabled and running:
             next_run_db = get_scheduler_next_run_time_from_db()
             if next_run_db:
-                local_tz = datetime.now().astimezone().tzinfo
-                next_run = next_run_db.astimezone(local_tz).strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                )
+                next_run = scheduler_time(next_run_db).strftime("%Y-%m-%d %H:%M:%S")
         return {
             "enabled": enabled,
             "running": running,

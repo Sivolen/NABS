@@ -1,13 +1,13 @@
 #!/usr/bin/env python
 """
 Scheduler runner for NABS.
-Runs as a standalone systemd service and manages backup jobs.
+Manages scheduled backup and cleanup jobs.
 """
 
-import atexit
 import os
 import sys
-import time
+import signal
+from threading import Event
 import logging
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -16,9 +16,13 @@ from typing import Optional, Dict, Any
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app import app, db
+from app.modules.backup_lock import device_backup_lock
+from nabs import child_ready
+from app.modules import bulk_backup
+from app.modules.dbutils.db_cleanup import cleanup_old_configs
 from app.modules.dbutils.db_scheduler import update_scheduler_heartbeat
 from app.modules.db_pool import jobstore_engine_options
-from app.models import SchedulerHeartbeat
+from app.models import SchedulerHeartbeat, SchedulerSettings
 from config import SCHEDULER_TIMEZONE
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -56,9 +60,7 @@ def scheduled_backup() -> None:
     logger.info("=== scheduled_backup triggered ===")
     try:
         with app.app_context():
-            from backuper import run_backup
-
-            run_backup()
+            bulk_backup.run_backup()
     except Exception as e:
         logger.error(f"Backup failed: {e}", exc_info=True)
     logger.info("=== scheduled_backup finished ===")
@@ -74,8 +76,6 @@ def scheduled_config_cleanup() -> None:
     logger.info("=== scheduled_config_cleanup triggered ===")
     try:
         with app.app_context():
-            from app.modules.dbutils.db_cleanup import cleanup_old_configs
-
             cleanup_old_configs()
     except Exception as e:
         logger.error(f"Config cleanup failed: {e}", exc_info=True)
@@ -92,8 +92,6 @@ def load_job_config() -> Optional[Dict[str, Any]]:
         - For cron: {'trigger': CronTrigger instance}
         - None if scheduler is disabled or no settings found.
     """
-    from app.models import SchedulerSettings
-
     with app.app_context():
         settings = SchedulerSettings.query.first()
         if not settings or not settings.is_enabled:
@@ -104,7 +102,9 @@ def load_job_config() -> Optional[Dict[str, Any]]:
             return {"trigger": "interval", "seconds": settings.interval_seconds}
 
         # No else – direct return
-        cron_trigger = CronTrigger.from_crontab(settings.cron_expression)
+        cron_trigger = CronTrigger.from_crontab(
+            settings.cron_expression, timezone=SCHEDULER_TIMEZONE
+        )
         return {"trigger": cron_trigger}
 
 
@@ -267,8 +267,6 @@ def run_cleanup_now(dry_run: bool) -> int:
         python scheduler_runner.py --cleanup-now --dry-run   (only report)
         python scheduler_runner.py --cleanup-now             (really delete)
     """
-    from app.modules.dbutils.db_cleanup import cleanup_old_configs
-
     with app.app_context():
         stats = cleanup_old_configs(dry_run=dry_run)
     return 0 if stats is not None else 1
@@ -280,6 +278,16 @@ def main() -> None:
     if "--cleanup-now" in sys.argv:
         sys.exit(run_cleanup_now(dry_run="--dry-run" in sys.argv))
 
+    stop = Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    with device_backup_lock("scheduler") as acquired:
+        if not acquired:
+            sys.exit("Another scheduler is running")
+        run_scheduler(stop)
+
+
+def run_scheduler(stop):
     global scheduler
     scheduler = create_scheduler()
 
@@ -293,7 +301,6 @@ def main() -> None:
     add_cleanup_job_to_scheduler(scheduler)
 
     scheduler.start()
-    atexit.register(cleanup_heartbeat)
     logger.info("Scheduler started")
 
     log_next_run_time(scheduler)
@@ -307,16 +314,17 @@ def main() -> None:
     last_config_hash = compute_config_hash(job_config)
 
     try:
-        while True:
-            time.sleep(60)
+        child_ready()
+        while not stop.wait(60):
             cleanup_old_heartbeats()
             update_heartbeat()
             new_config = load_job_config()
             last_config_hash = update_job_if_needed(
                 scheduler, new_config, last_config_hash
             )
-    except KeyboardInterrupt:
-        scheduler.shutdown()
+    finally:
+        scheduler.shutdown(wait=True)
+        cleanup_heartbeat()
         logger.info("Scheduler shut down")
 
 

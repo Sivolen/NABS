@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch, MagicMock
 from datetime import datetime, timezone, timedelta
-from app.modules.scheduler_manager import is_scheduler_running, get_scheduler_status
+from app.modules.scheduler_manager import is_scheduler_running
 from app.modules.dbutils.db_scheduler import (
     update_scheduler_heartbeat,
 )
@@ -11,6 +11,44 @@ os.environ["FLASK_ENV"] = "testing"
 
 
 class TestScheduler(unittest.TestCase):
+    def test_stop_waits_for_running_jobs(self):
+        import scheduler_runner as runner
+
+        stop = MagicMock()
+        stop.wait.return_value = True
+        scheduler = MagicMock()
+        with patch.object(
+            runner, "create_scheduler", return_value=scheduler
+        ) as create, patch.object(
+            runner, "load_job_config", return_value=None
+        ), patch.object(
+            runner, "cleanup_old_heartbeats"
+        ), patch.object(
+            runner, "update_heartbeat"
+        ), patch.object(
+            runner, "cleanup_heartbeat"
+        ) as cleanup, patch.object(
+            runner, "child_ready"
+        ) as ready, patch.object(
+            runner, "scheduler", None
+        ):
+            runner.run_scheduler(stop)
+        ready.assert_called_once()
+        create.return_value.shutdown.assert_called_once_with(wait=True)
+        cleanup.assert_called_once()
+
+    @patch("app.modules.scheduler_manager.SCHEDULER_TIMEZONE", "Asia/Sakhalin")
+    def test_dashboard_and_preview_use_the_configured_timezone(self):
+        from app.modules.scheduler_manager import scheduler_time
+
+        for stamp in [
+            datetime(2026, 1, 5, 2),
+            datetime(2026, 1, 5, 5, tzinfo=timezone(timedelta(hours=3))),
+        ]:
+            self.assertEqual(
+                scheduler_time(stamp).strftime("%Y-%m-%d %H:%M"), "2026-01-05 13:00"
+            )
+
     @patch("app.modules.scheduler_manager.get_scheduler_heartbeat")
     def test_is_scheduler_running_recent_heartbeat(self, mock_get_heartbeat):
         mock_get_heartbeat.return_value = {

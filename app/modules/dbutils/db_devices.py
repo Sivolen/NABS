@@ -1,6 +1,7 @@
 # from sqlalchemy import text
 from sqlalchemy.sql import text
-from app.models import Devices
+from app.models import Devices, AssociatingDevice
+from app.modules.dbutils.db_users_permission import set_device_groups
 from app import db, logger
 from app.modules.dbutils.db_drivers import lock_custom_driver
 
@@ -46,6 +47,8 @@ def add_device(
     ssh_port: int,
     credentials_id: int,
     is_enabled: bool,
+    user_groups: set[int],
+    group_editor_id: int | None,
     custom_drivers_switch: bool = False,
 ) -> bool:
     """
@@ -71,9 +74,9 @@ def add_device(
             credentials_id=credentials_id,
             is_enabled=is_enabled,
         )
-        # Sending data in BD
         db.session.add(data)
-        # Apply changing
+        db.session.flush()
+        set_device_groups(data.id, user_groups, group_editor_id)
         db.session.commit()
         return True
     except Exception as update_db_error:
@@ -110,7 +113,6 @@ def update_device_credentials(
         if device_data.credentials_id != credentials_id:
             device_data.credentials_id = credentials_id
 
-        # Apply changing
         db.session.commit()
         return True
     except Exception as update_db_error:
@@ -289,28 +291,14 @@ def get_device_setting(device_id: int) -> dict:
 
 
 def get_device_user_group(device_id: int) -> list:
-    if not isinstance(device_id, int) and device_id is None:
-        return logger.info(
-            f"Get device user group for {device_id} error, device id must be an integer"
+    return [
+        group_id
+        for (group_id,) in db.session.query(AssociatingDevice.user_group_id).filter_by(
+            device_id=device_id
         )
-    try:
-        slq_request = text(
-            "select user_group.id as user_group_id, user_group.user_group_name from"
-            " user_group left join associating_device on"
-            " associating_device.user_group_id = user_group.id where"
-            " associating_device.device_id = :device_id "
-        )
-
-        parameters = {"device_id": device_id}
-        user_groups = db.session.execute(slq_request, parameters).fetchall()
-        return [user_group[1] for user_group in user_groups]
-    except Exception as get_sql_error:
-        # If an error occurs as a result of writing to the DB,
-        # then rollback the DB and write a message to the log
-        logger.info(f"getting associate error {get_sql_error}")
+    ]
 
 
-# The function gets env for all devices from database
 def get_devices_env() -> list:
     data = db.session.execute(
         text(
@@ -353,13 +341,11 @@ def get_devices_env() -> list:
     ]
 
 
-def get_device_id(ipaddress: str) -> list:
-    """
-    This function return device id
-    """
-    return (
-        Devices.query.with_entities(Devices.id).filter_by(device_ip=ipaddress).first()
-    )
+def get_device_id(ipaddress: str, device_id: int | None = None):
+    query = Devices.query.with_entities(Devices.id).filter_by(device_ip=ipaddress)
+    if device_id is not None:
+        query = query.filter_by(id=device_id)
+    return query.first()
 
 
 def update_driver_switch_status(switch_status: bool, device_id: int):
@@ -372,16 +358,15 @@ def update_driver_switch_status(switch_status: bool, device_id: int):
         bool
     """
     if not isinstance(device_id, int) or device_id is None:
-        logger.info(f"Update driver switch error, device_id must be an integer")
+        logger.info("Update driver switch error, device_id must be an integer")
         return None
     if not isinstance(switch_status, int) or switch_status is None:
-        logger.info(f"Update driver switch error, switch_status must be an Boolean")
+        logger.info("Update driver switch error, switch_status must be an Boolean")
         return None
     try:
         # Getting device data from db
         driver_data = db.session.query(Devices).filter_by(id=int(device_id)).first()
         driver_data.custom_drivers_switch = switch_status
-        # Apply changing
         db.session.commit()
         return True
 

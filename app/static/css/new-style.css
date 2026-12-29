@@ -216,11 +216,34 @@ li {
     background-color: #b3ecec;
 }
 
-/* Кнопка прокрутки вверх (базовые стили) */
-.scroll-top-btn {
+.page-overlays {
     position: fixed;
-    bottom: 40px;
-    right: 20px;
+    inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+    bottom: calc(3rem + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.75rem;
+    z-index: 1090;
+    pointer-events: none;
+}
+
+.page-overlays .toast-container {
+    max-width: 100%;
+}
+
+.page-overlays .toast {
+    pointer-events: auto;
+    overflow-wrap: anywhere;
+}
+
+.page-overlays .toast-body {
+    max-height: 40vh;
+    max-height: 40dvh;
+    overflow-y: auto;
+}
+
+.scroll-top-btn {
     display: none;
     justify-content: center;
     align-items: center;
@@ -231,7 +254,7 @@ li {
     border: 1px solid #dee2e6;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
     cursor: pointer;
-    z-index: 999;
+    pointer-events: auto;
     transition: all 0.2s ease;
     color: #333;
 }
@@ -2061,10 +2084,6 @@ table.dataTable thead .sorting_desc::after {
 .device-table-wrap #device-table td {
     overflow-wrap: anywhere;
 }
-.device-table-wrap #device-table .btn-group {
-    flex-wrap: wrap;
-    justify-content: center;
-}
 .dashboard-status .status-row {
     display: flex;
     flex-wrap: wrap;
@@ -2216,5 +2235,65 @@ table.dataTable thead .sorting_desc::after {
     .dashboard-inventory-column + .dashboard-inventory-column {
         border-top: 0;
         border-inline-start: 1px solid var(--dashboard-divider);
+    }
+}
+
+/* Shared form controls and modal spacing. */
+.modal .form-label,
+.main-content form .form-label {
+    font-weight: 500;
+    margin-bottom: 0.35rem;
+}
+
+.modal .modal-header,
+.modal .modal-footer {
+    padding: 0.75rem 1rem;
+    gap: 0.35rem;
+}
+
+.modal .modal-footer > * {
+    margin: 0;
+}
+
+.modal .modal-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.modal .modal-header .btn-close {
+    flex: 0 0 auto;
+}
+
+.modal .form-control:not(.form-control-sm):not(.form-control-lg),
+.modal .form-select:not(.form-select-sm):not(.form-select-lg),
+.modal .bootstrap-select > .dropdown-toggle {
+    min-height: 2.375rem;
+}
+
+.modal .bootstrap-select:has(select:invalid) > .dropdown-toggle:focus-visible,
+.modal .was-validated .bootstrap-select:has(select:invalid) > .dropdown-toggle {
+    border-color: #dc3545;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus-visible {
+    border-color: #fa603e;
+    box-shadow: 0 0 0 0.2rem rgba(250, 96, 62, 0.2);
+}
+
+[data-theme="dark"] .list-group-item:not(.active) {
+    --bs-list-group-bg: var(--bg-card, #1e1e1e);
+    --bs-list-group-color: var(--text-primary, #e0e0e0);
+    --bs-list-group-border-color: var(--border-color, #3a3f47);
+}
+
+[data-theme="dark"] input[type="time"] {
+    color-scheme: dark;
+}
+
+@media (max-width: 576px) {
+    .modal .modal-footer .btn {
+        white-space: normal;
     }
 }

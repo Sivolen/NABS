@@ -3,9 +3,7 @@ DB-backed brute-force protection for the /login endpoint.
 
 Failed attempts are tracked per email address. After MAX_FAILED_ATTEMPTS
 failures within ATTEMPT_WINDOW, the account is locked for LOCKOUT_DURATION.
-Deliberately stored in the DB (not in-process memory) because the app runs
-under multiple gunicorn worker processes (see supervisor/config_gunicorn.py) -
-an in-memory counter would only ever see a fraction of the real attempts.
+PostgreSQL keeps the counter across web restarts and concurrent requests.
 """
 
 from datetime import datetime, timedelta

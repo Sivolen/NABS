@@ -1,25 +1,25 @@
 import os
 import unittest
-from app.modules.differ import diff_changed, get_diff_summary
+from app.modules.differ import configs_equal, get_diff_summary
 
 os.environ["FLASK_ENV"] = "testing"
 
 
 class TestDiffer(unittest.TestCase):
-    def test_diff_changed_same_configs(self):
+    def test_configs_equal_same_configs(self):
         config1 = "line1\nline2\nline3"
         config2 = "line1\nline2\nline3"
-        self.assertTrue(diff_changed(config1, config2))
+        self.assertTrue(configs_equal(config1, config2))
 
-    def test_diff_changed_different_configs(self):
+    def test_configs_equal_different_configs(self):
         config1 = "line1\nline2\nline3"
         config2 = "line1\nline2\nline3\nline4"
-        self.assertFalse(diff_changed(config1, config2))
+        self.assertFalse(configs_equal(config1, config2))
 
-    def test_diff_changed_different_spaces(self):
+    def test_configs_equal_different_spaces(self):
         config1 = "line1\nline2  \nline3"
         config2 = "line1\nline2\nline3"
-        self.assertTrue(diff_changed(config1, config2))  # rstrip() убирает пробелы
+        self.assertTrue(configs_equal(config1, config2))  # rstrip() убирает пробелы
 
     def test_get_diff_summary_limit(self):
         old = "line1\nline2\nline3\nline4\nline5"

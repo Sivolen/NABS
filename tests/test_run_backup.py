@@ -1,16 +1,24 @@
 import os
 import unittest
 from unittest.mock import patch, MagicMock
-from backuper import run_backup
+from app.modules.bulk_backup import run_backup
 
 os.environ["FLASK_ENV"] = "testing"
 
 
 class TestRunBackup(unittest.TestCase):
-    @patch("backuper.drivers.nornir_driver_sql")
-    @patch("backuper.print_result")
-    @patch("backuper.send_backup_report_email")
-    @patch("backuper.get_notification_recipients")
+    def setUp(self):
+        begin = patch("app.modules.bulk_backup.begin_backup_run", return_value=1)
+        finish = patch("app.modules.bulk_backup.finish_backup_run")
+        self.begin_run = begin.start()
+        self.finish_run = finish.start()
+        self.addCleanup(begin.stop)
+        self.addCleanup(finish.stop)
+
+    @patch("app.modules.bulk_backup.drivers.nornir_driver_sql")
+    @patch("app.modules.bulk_backup.print_result")
+    @patch("app.modules.bulk_backup.send_backup_report_email")
+    @patch("app.modules.bulk_backup.get_notification_recipients")
     def test_run_backup_with_changes(
         self, mock_recipients, mock_send_email, mock_print, mock_nr_driver
     ):
@@ -44,11 +52,12 @@ class TestRunBackup(unittest.TestCase):
         kwargs = mock_send_email.call_args.kwargs
         self.assertEqual(len(kwargs["changed"]), 1)
         self.assertEqual(len(kwargs["failed"]), 0)
+        self.finish_run.assert_called_once_with(1, "completed", 1, 0)
 
-    @patch("backuper.drivers.nornir_driver_sql")
-    @patch("backuper.print_result")
-    @patch("backuper.send_backup_report_email")
-    @patch("backuper.get_notification_recipients")
+    @patch("app.modules.bulk_backup.drivers.nornir_driver_sql")
+    @patch("app.modules.bulk_backup.print_result")
+    @patch("app.modules.bulk_backup.send_backup_report_email")
+    @patch("app.modules.bulk_backup.get_notification_recipients")
     def test_run_backup_with_errors(
         self, mock_recipients, mock_send_email, mock_print, mock_nr_driver
     ):
@@ -77,9 +86,18 @@ class TestRunBackup(unittest.TestCase):
         self.assertEqual(len(kwargs["failed"]), 1)
         self.assertIn("Connection error", kwargs["failed"][0]["error"])
         self.assertNotIn("Traceback", kwargs["failed"][0]["error"])
+        self.finish_run.assert_called_once_with(1, "errors", 1, 1)
 
 
 class TestNotificationSelection(unittest.TestCase):
+    def setUp(self):
+        begin = patch("app.modules.bulk_backup.begin_backup_run", return_value=1)
+        finish = patch("app.modules.bulk_backup.finish_backup_run")
+        begin.start()
+        finish.start()
+        self.addCleanup(begin.stop)
+        self.addCleanup(finish.stop)
+
     @staticmethod
     def task(data):
         from types import SimpleNamespace
@@ -92,18 +110,39 @@ class TestNotificationSelection(unittest.TestCase):
         return TaskResult([SimpleNamespace(host=host, result=data)])
 
     def report(self, outcomes):
-        with patch("backuper.drivers.nornir_driver_sql") as inventory, patch(
-            "backuper.print_result"
+        with patch(
+            "app.modules.bulk_backup.drivers.nornir_driver_sql"
+        ) as inventory, patch("app.modules.bulk_backup.print_result"), patch(
+            "app.modules.bulk_backup.get_notification_recipients",
+            return_value=["test@example.com"],
         ), patch(
-            "backuper.get_notification_recipients", return_value=["test@example.com"]
-        ), patch(
-            "backuper.send_backup_report_email"
+            "app.modules.bulk_backup.send_backup_report_email"
         ) as send:
             inventory.return_value.__enter__.return_value.run.return_value = {
                 str(index): self.task(data) for index, data in enumerate(outcomes)
             }
             run_backup()
             return send
+
+    def test_busy_devices_never_count_as_a_complete_run(self):
+        with patch("app.modules.bulk_backup.finish_backup_run") as finish:
+            self.report(
+                [{"skipped": True, "connection_status": "Backup already running"}]
+            )
+            finish.assert_called_once_with(1, "partial", 1, 0)
+
+    def test_busy_batch_is_refused_before_creating_history(self):
+        from concurrent.futures import Future
+        from app.modules.backup_lock import device_backup_lock
+
+        with device_backup_lock("bulk") as active, patch(
+            "app.modules.bulk_backup.begin_backup_run"
+        ) as begin:
+            self.assertTrue(active)
+            ready = Future()
+            run_backup(ready)
+            self.assertFalse(ready.result(timeout=1))
+            begin.assert_not_called()
 
     def test_disabled_first_and_unchanged_devices_do_not_trigger_email(self):
         send = self.report(

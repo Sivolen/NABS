@@ -65,7 +65,7 @@ class PrepareRestoreSchemaTests(unittest.TestCase):
 
     def test_upgrade_rejects_missing_core_columns_before_creating_tables(self):
         from app import db
-        from app.models import DeviceBackupJob, Devices
+        from app.models import DeviceBackupJob
 
         with self.engine.begin() as connection:
             connection.exec_driver_sql("CREATE TABLE devices (id INTEGER PRIMARY KEY)")

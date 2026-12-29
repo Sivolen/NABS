@@ -188,14 +188,9 @@ class TestPlatformResolution(unittest.TestCase):
             )
 
     def test_the_device_list_shows_the_platform_not_the_driver_id(self):
-        import sys
-        import types
-
         from app.views import restore_profiles as view
-        from view_test_support import logged_in, make_test_app
+        from view_test_support import make_test_app
 
-        fake = types.ModuleType("app.modules.restore.db_store")
-        fake.device_platforms = lambda ids: {1: "ios", 2: "cisco_xe"}
         devices = [
             {
                 "device_id": 1,
@@ -211,9 +206,14 @@ class TestPlatformResolution(unittest.TestCase):
             },
         ]
         flask_app = make_test_app([])
-        with patch.dict(sys.modules, {"app.modules.restore.db_store": fake}), patch(
+        with patch(
+            "app.modules.restore.db_store.device_platforms",
+            return_value={1: "ios", 2: "cisco_xe"},
+        ), patch(
             "app.modules.dbutils.db_devices.get_devices_by_rights", return_value=devices
-        ), flask_app.test_request_context("/"):
+        ), flask_app.test_request_context(
+            "/"
+        ):
             from flask import session
 
             session["user_id"] = 1

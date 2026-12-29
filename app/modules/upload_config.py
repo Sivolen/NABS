@@ -19,7 +19,7 @@ from app.modules.dbutils.db_devices import (
     get_custom_driver_id,
 )
 from app.modules.dbutils.db_drivers import get_driver_settings
-from app.modules.differ import diff_changed
+from app.modules.differ import configs_equal
 from app.utils import (
     clear_config_patterns,
     clear_clock_period_on_device_config,
@@ -143,61 +143,8 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
     # 7. Check existing configuration
     last_config = get_last_config_for_device(device_id)
 
-    if not last_config:
-        # First configuration for this device
-        logger.info(
-            f"First configuration for device {device_id}, saving initial config"
-        )
-        if not write_config(
-            ipaddress=device_settings["device_ip"],
-            config=cleaned_config,
-            timestamp=timestamp,
-        ):
-            return {"status": "error", "message": "Could not save configuration"}
-        update_device_env(
-            device_id=device_id,
-            vendor=vendor,
-            model=model,
-        )
-        return {
-            "status": "success",
-            "no_previous": True,
-            "timestamp": timestamp,
-            "vendor": vendor,
-            "model": model,
-            "message": "Initial config saved",
-        }
-
-    # 8. Compare with the latest stored configuration
-    last_config_content = last_config.get("last_config")
-    if not last_config_content:
-        logger.warning(
-            f"Last config content empty for device {device_id}, treating as first config"
-        )
-        # Fallback to initial save
-        if not write_config(
-            ipaddress=device_settings["device_ip"],
-            config=cleaned_config,
-            timestamp=timestamp,
-        ):
-            return {"status": "error", "message": "Could not save configuration"}
-        update_device_env(
-            device_id=device_id,
-            vendor=vendor,
-            model=model,
-        )
-        return {
-            "status": "success",
-            "no_previous": True,
-            "timestamp": timestamp,
-            "vendor": vendor,
-            "model": model,
-            "message": "Initial config saved (previous was empty)",
-        }
-
-    changed = not diff_changed(cleaned_config, last_config_content)
-
-    if not changed:
+    previous = last_config.get("last_config") if last_config else None
+    if previous and configs_equal(cleaned_config, previous):
         logger.info(f"Config for device {device_id} unchanged, skipping save")
         return {
             "status": "success",
@@ -205,9 +152,14 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
             "message": "Config identical to last backup",
         }
 
-    # 9. Configuration has changed – save new version
-    logger.info(f"Configuration changed for device {device_id}, saving new version")
+    if previous:
+        message = "Config uploaded and saved"
+    elif last_config:
+        message = "Initial config saved (previous was empty)"
+    else:
+        message = "Initial config saved"
     if not write_config(
+        device_id=device_id,
         ipaddress=device_settings["device_ip"],
         config=cleaned_config,
         timestamp=timestamp,
@@ -220,9 +172,9 @@ def process_uploaded_config(device_id: int, file_content: str) -> Dict[str, any]
     )
     return {
         "status": "success",
-        "changed": True,
+        ("changed" if previous else "no_previous"): True,
         "timestamp": timestamp,
         "vendor": vendor,
         "model": model,
-        "message": "Config uploaded and saved",
+        "message": message,
     }

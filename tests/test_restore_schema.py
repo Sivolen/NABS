@@ -99,6 +99,15 @@ class TestParsing(unittest.TestCase):
             node = node["warnings"]
         self.assertIn("too_deep", codes(schema.validate_profile_data(d)))
 
+    def test_deep_yaml_is_rejected_before_object_construction(self):
+        text = "[" * 2000 + "x" + "]" * 2000
+        self.assertIn("too_deep", codes(schema.parse_profile_yaml(text)))
+
+    def test_recursive_mapping_is_rejected(self):
+        recursive = {}
+        recursive["child"] = recursive
+        self.assertIn("too_deep", codes(schema.validate_profile_data(recursive)))
+
     def test_unsupported_schema_version(self):
         d = data()
         d["schema_version"] = 99

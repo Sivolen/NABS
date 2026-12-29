@@ -12,7 +12,6 @@ commonmark==0.9.1
 cryptocode==0.1  # only used by migrate_credentials_to_fernet.py (one-time migration), not by the running app
 cryptography==43.0.3
 deprecat==2.1.1
-differently==1.0.1
 dill==0.3.6
 distro==1.7.0
 dnspython==2.2.1
@@ -27,7 +26,7 @@ Flask-Migrate==4.1.0
 Flask-SQLAlchemy==3.1.1
 future==0.18.3
 greenlet==3.4.0
-gunicorn==25.3.0
+waitress==3.0.2
 httplib2==0.20.4
 idna==3.4
 importlib-metadata==4.12.0

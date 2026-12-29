@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """
-Restore worker for NABS (standalone systemd service, see
-supervisor/nabs-restore-worker.service). It is the only process that connects to
+Restore worker managed by nabs.service. It is the only process that connects to
 devices to restore configurations. A PostgreSQL advisory lock guarantees that only one
 worker runs, so recover_interrupted() can safely mark jobs left by a dead worker.
 """
@@ -19,7 +18,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from sqlalchemy import text
 
+from nabs import child_ready
 from app import app, db
+import config
+from app.modules.restore.adapters import create_adapter
+from app.modules.restore.settings import unverified_adapters_enabled
+from app.modules.restore.db_store import DbConfigStore, DbDeviceProvider, DbJobStore
+from app.modules.restore.engine import RestoreEngine
+from app.modules.restore.worker import RestoreWorker
+from app.modules.restore.inspection import DbInspectionStore, InspectionWorker
+from app.modules.restore.worker_health import WorkerHeartbeat
 
 log_dir = Path("logs")
 log_dir.mkdir(exist_ok=True)
@@ -41,8 +49,9 @@ def run_inspection_only(worker, should_stop, sleep=time.sleep, *, heartbeat=None
     worker.start()
     if heartbeat is not None:
         heartbeat.progress(force=True)
+    child_ready()
     while not should_stop():
-        handled = worker.run_once()
+        handled = worker.run_once(should_stop)
         if heartbeat is not None:
             heartbeat.progress()
         if handled == 0:
@@ -57,18 +66,7 @@ def main() -> int:
         help="Read software information only; never execute restore jobs",
     )
     args = parser.parse_args()
-    from app.modules.restore.adapters import create_adapter
-    from app.modules.restore.settings import unverified_adapters_enabled
-
-    try:
-        from config import clear_patterns
-    except ImportError:
-        clear_patterns = []
-    from app.modules.restore.db_store import DbConfigStore, DbDeviceProvider, DbJobStore
-    from app.modules.restore.engine import RestoreEngine
-    from app.modules.restore.worker import RestoreWorker
-    from app.modules.restore.inspection import DbInspectionStore, InspectionWorker
-    from app.modules.restore.worker_health import WorkerHeartbeat
+    clear_patterns = getattr(config, "clear_patterns", [])
 
     def adapter_factory(adapter_type):
         # the mock is never registered here; unverified adapters only when enabled

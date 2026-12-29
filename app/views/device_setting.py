@@ -7,7 +7,7 @@ from flask import (
 from app.modules.dbutils.db_credentials import get_allowed_credentials
 from app.modules.dbutils.db_devices import get_device_setting
 from app.modules.dbutils.db_drivers import get_all_drivers
-from app.modules.dbutils.db_groups import get_all_devices_group
+from app.modules.dbutils.db_groups import get_all_devices_group, get_user_group
 from app.modules.dbutils.db_users_permission import get_associate_user_group
 from app.modules.dbutils.db_user_rights import check_user_role_block
 from app.modules.dbutils.db_validation import get_all_validation_profiles
@@ -69,8 +69,13 @@ def device_settings():
         if not can_access_device(session, device_id):
             return jsonify({"status": "error", "message": "Access denied"}), 403
 
-        user_groups = get_associate_user_group(user_id=user_id)
+        user_groups = (
+            get_user_group()
+            if session["rights"] == "sadmin"
+            else get_associate_user_group(user_id=user_id)
+        )
         device_setting = get_device_setting(device_id=device_id)
+        visible_group_ids = {group["user_group_id"] for group in user_groups}
         return jsonify(
             {
                 "device_group_id": device_setting["device_group_id"],
@@ -79,7 +84,11 @@ def device_settings():
                 "device_ipaddress": device_setting["device_ip"],
                 "device_driver": device_setting["connection_driver"],
                 "ssh_port": device_setting["ssh_port"],
-                "user_group": device_setting["user_group"],
+                "user_group": [
+                    group_id
+                    for group_id in device_setting["user_group"]
+                    if group_id in visible_group_ids
+                ],
                 "credentials_id": device_setting["credentials_id"],
                 "is_enabled": device_setting["is_enabled"],
                 "validation_profile_id": device_setting.get("validation_profile_id", 0),

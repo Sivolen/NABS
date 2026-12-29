@@ -196,19 +196,21 @@
         <footer class="footer-copyright text-center mt-4 pt-3">
             <span>Copyright © 2019-<script>document.write(new Date().getFullYear());</script> Gridnev.pro</span>
         </footer>
-        <button class="scroll-top-btn" id="scrollTopBtn"><i class="bi bi-arrow-up"></i></button>
     </main>
 </div>
 
-<div class="toast-container position-fixed bottom-0 end-0 p-3">
-    <div id="liveToast" class="toast" role="alert">
-        <div class="toast-header">
-            <strong class="me-auto" id="toasts_strong">Updated</strong>
-            <small class="text-muted" id="small_toast">Status</small>
-            <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
+<div class="page-overlays">
+    <div class="toast-container position-static">
+        <div id="liveToast" class="toast" role="alert">
+            <div class="toast-header">
+                <strong class="me-auto" id="toasts_strong">Updated</strong>
+                <small class="text-muted" id="small_toast">Status</small>
+                <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+            <div class="toast-body" id="number-of-changes"></div>
         </div>
-        <div class="toast-body" id="number-of-changes"></div>
     </div>
+    <button type="button" class="scroll-top-btn" id="scrollTopBtn" aria-label="Back to top"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
 </div>
 
 <script>

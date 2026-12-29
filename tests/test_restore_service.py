@@ -9,7 +9,6 @@ nabs_test_stubs.install_if_missing()
 from app.modules.access import can_access_device  # noqa: E402
 from app.modules.restore import states as st  # noqa: E402
 from app.modules.restore.adapters import base  # noqa: E402
-from app.modules.restore.adapters.mock import MockAdapter  # noqa: E402
 from app.modules.restore.profiles import ProfileText  # noqa: E402
 from app.modules.restore.service import (  # noqa: E402
     CONFLICT,
@@ -490,6 +489,19 @@ class TestWorker(unittest.TestCase):
         self.assertEqual(calls, [first.id, second.id])
         self.assertEqual(handled, 1)
         self.assertEqual(env.store.jobs[second.id].status, st.AWAITING_CONFIRMATION)
+
+    def test_shutdown_stops_between_confirmed_jobs(self):
+        env = ServiceEnv()
+        for token in ("tok-ffffffffffffffff", "tok-gggggggggggggggg"):
+            job, _ = env.create(token=token)
+            env.service.request_precheck(ADMIN, job.id)
+        env.worker.run_once()
+        for job in env.store.list_jobs([st.AWAITING_CONFIRMATION]):
+            env.service.confirm(ADMIN, job.id, job.precheck_result["fingerprint"])
+        self.assertEqual(
+            env.worker.run_once(lambda: bool(env.store.list_jobs([st.SUCCESS]))), 1
+        )
+        self.assertEqual(len(env.store.list_jobs([st.QUEUED])), 1)
 
     def test_run_forever_sleeps_only_when_idle_and_stops(self):
         env = ServiceEnv()
